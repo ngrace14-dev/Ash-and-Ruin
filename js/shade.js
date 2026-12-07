@@ -85,7 +85,6 @@ function createSoulEcho(ent) {
 }
 
 function createShadeMesh(typeKey, arch, style) {
-    const g = new THREE.Group();
     const blackMat = new THREE.MeshStandardMaterial({
         color: style.primaryColor,
         roughness: 0.4,
@@ -101,6 +100,22 @@ function createShadeMesh(typeKey, arch, style) {
         transparent: true,
         opacity: 0.88
     });
+
+    if (typeof AssetForge !== 'undefined') {
+        const custom = AssetForge.instantiateSlot('spirit_shade_wisp', style.accentColor);
+        if (custom) {
+            const aura = new THREE.Mesh(
+                new THREE.RingGeometry(0.75, 1.0, 16),
+                new THREE.MeshBasicMaterial({ color: style.accentColor, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+            );
+            aura.rotation.x = -Math.PI / 2;
+            aura.position.y = 0.08;
+            custom.add(aura);
+            return { group: custom, blackMat, accentMat, auraMat: aura.material };
+        }
+    }
+
+    const g = new THREE.Group();
 
     if (typeKey === 'WYVERN') {
         const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 2.1), blackMat);

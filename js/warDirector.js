@@ -68,7 +68,12 @@ function createNPCMesh(typeKey, arch) {
 function spawnNPC(typeKey, x, z, patrolX = x, patrolZ = z, extra = {}) {
     if (entities.length >= MAX_ENTITIES && !extra.force) return null;
     const arch = NPC_ARCHETYPES[typeKey];
-    const mesh = createNPCMesh(typeKey, arch);
+    let mesh = null;
+    if (typeof AssetForge !== 'undefined') {
+        const tempSlot = AssetForge.getSlotForNPC({ typeKey, faction: arch.faction, isSovereign: false, isBlessed: false });
+        if (tempSlot) mesh = AssetForge.instantiateSlot(tempSlot);
+    }
+    if (!mesh) mesh = createNPCMesh(typeKey, arch);
     const y = Math.max(WATER_LEVEL + 0.2, getTerrainHeight(x, z));
     mesh.position.set(x, y, z);
     scene.add(mesh);
@@ -448,7 +453,7 @@ function updateEntitiesAndCombat(dt) {
                         spawnProjectile(
                             e.x, e.y + 1.5, e.z,
                             (dx / len) * pSpeed, (dy / len) * pSpeed, (dz / len) * pSpeed,
-                            e.dmg * dmgMult, e.isMagic, e.projColor, e.faction
+                            e.dmg * dmgMult, e.isMagic, e.projColor, e.faction, e.typeKey === 'SLAYER'
                         );
                     } else if (target.isPlayer) {
                         applyLocationalDamageToPlayer(e.dmg * dmgMult, false, e.name);
@@ -515,6 +520,10 @@ function updateEntitiesAndCombat(dt) {
         if (!Player.isDead && areFactionsHostile(p.ownerFaction, 'DRAGON') &&
             Math.hypot(p.x - Player.x, p.y - (Player.y + 1.1), p.z - Player.z) < 1.6 + Player.growth * 1.4) {
             applyLocationalDamageToPlayer(p.dmg, p.isMagic, FACTIONS[p.ownerFaction]?.short || 'Marksman');
+            if (p.isHarpoon) {
+                Player.tetherCount = Math.min(3, Player.tetherCount + 1);
+                logEvent(`⛓️ HARPOON TETHERED (${Player.tetherCount}/3)! Use Tail Sweep [3] to snap chains!`, 'text-sky-300 font-bold');
+            }
             hit = true;
         } else {
             for (let j = entities.length - 1; j >= 0; j--) {

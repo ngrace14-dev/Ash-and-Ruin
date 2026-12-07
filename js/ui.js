@@ -68,8 +68,15 @@ function updateHUD() {
     });
 
     const bleedTag = document.getElementById('hud-bleed-tag');
-    if (Player.bleedRate > 0.05) bleedTag.classList.remove('hidden');
-    else bleedTag.classList.add('hidden');
+    if (Player.tetherCount > 0) {
+        bleedTag.textContent = `⛓️ TETHERED x${Player.tetherCount}`;
+        bleedTag.classList.remove('hidden');
+    } else if (Player.bleedRate > 0.05) {
+        bleedTag.textContent = '🩸 BLEEDING';
+        bleedTag.classList.remove('hidden');
+    } else {
+        bleedTag.classList.add('hidden');
+    }
 
     document.getElementById('sk-tough').textContent = Player.skills.toughness.toFixed(1);
     document.getElementById('sk-savage').textContent = Player.skills.savagery.toFixed(1);
@@ -169,6 +176,21 @@ function renderMinimap() {
             ctx.stroke();
         }
     }
+
+    // Ancestral Titan Landmarks (Purple/Gold Diamonds)
+    WorldState.ancestralSites.forEach(site => {
+        const mx = toMapX(site.x), my = toMapY(site.z);
+        if (mx > 3 && mx < w - 3 && my > 3 && my < h - 3) {
+            ctx.fillStyle = site.mythosType === 'EVIL' ? '#c084fc' : '#fbbf24';
+            ctx.beginPath();
+            ctx.moveTo(mx, my - 4);
+            ctx.lineTo(mx + 4, my);
+            ctx.lineTo(mx, my + 4);
+            ctx.lineTo(mx - 4, my);
+            ctx.closePath();
+            ctx.fill();
+        }
+    });
 
     ctx.fillStyle = '#fda4af';
     carcasses.forEach(c => {
@@ -412,6 +434,9 @@ function renderSovereignPanel() {
 
     const sov = getSovereignEntity();
     const gear = SOVEREIGN_GEAR_TIERS[Player.sovereign.gearTier];
+    const trophies = Player.sovereign.trophies || [];
+    const counters = Player.sovereign.counterTraits || [];
+    const adaptiveList = [...trophies, ...counters];
     const idleNotice = Player.sovereign.idleTimer > 20 && !Player.sovereign.independent
         ? '<span class="text-orange-300 font-bold"> • Idle: Herd a monster!</span>'
         : '';
@@ -428,6 +453,7 @@ function renderSovereignPanel() {
                     ${!Player.sovereign.independent ? '<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-red-300" onclick="summonAndHerdCalamity()">👹 Lure Wyvern (15🔥)</button>' : ''}
                 </div>
             </div>
+            ${adaptiveList.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1.5">${adaptiveList.map(t => `<span class="text-[9px] px-1.5 py-0.5 rounded bg-red-950/70 border border-red-500/40 text-red-200">${t}</span>`).join('')}</div>` : ''}
             <div class="grid grid-cols-2 gap-3 mt-2 text-[10px]">
                 <div>
                     <div class="flex justify-between text-amber-200"><span>Growth XP</span><span>${Player.sovereign.xp}/100</span></div>
@@ -529,6 +555,78 @@ function toggleFactionsModal() {
     if (!modal) return;
     if (modal.classList.contains('hidden')) {
         renderFactionsModal();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function renderAssetForgeModal() {
+    const list = document.getElementById('asset-forge-list');
+    if (!list || typeof ASSET_SLOTS === 'undefined') return;
+    list.innerHTML = '';
+
+    ASSET_SLOTS.forEach(slot => {
+        const loaded = AssetForge.cache[slot.id];
+        const card = document.createElement('div');
+        card.className = `bg-slate-900/85 border rounded-xl p-3 transition ${loaded ? 'border-purple-400/70' : 'border-slate-800 hover:border-purple-500/40'}`;
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <div class="font-cinzel font-bold text-xs text-purple-200">${slot.label}</div>
+                    <div class="text-[10px] text-slate-400">${loaded ? `✅ ${loaded.fileName}` : 'Procedural Mesh (Drop .glb here)'}</div>
+                </div>
+                <div class="flex gap-1">
+                    ${loaded ? `<button class="action-btn rounded px-1.5 py-1 text-[10px]" data-rot="${slot.id}" title="Rotate 90°">🔄</button>` : ''}
+                    ${loaded ? `<button class="action-btn rounded px-1.5 py-1 text-[10px] text-red-300" data-clr="${slot.id}" title="Reset">✕</button>` : ''}
+                    <label class="action-btn rounded px-2 py-1 text-[10px] font-bold text-purple-300 cursor-pointer">
+                        Upload
+                        <input type="file" accept=".glb" class="hidden" />
+                    </label>
+                </div>
+            </div>
+        `;
+
+        const handleFile = (file) => {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (ev) => {
+                try {
+                    await AssetForge.parseAndStore(slot.id, ev.target.result, file.name, 0, true);
+                    logEvent(`📦 Loaded ${file.name} into ${slot.label}!`, 'text-purple-300 font-bold');
+                    renderAssetForgeModal();
+                } catch (err) {
+                    logEvent(`⚠️ Failed to parse ${file.name}: ${err.message}`, 'text-red-400');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        };
+
+        card.querySelector('input[type="file"]').onchange = (e) => handleFile(e.target.files[0]);
+        card.ondragover = (e) => { e.preventDefault(); card.classList.add('border-amber-400'); };
+        card.ondragleave = () => { card.classList.remove('border-amber-400'); };
+        card.ondrop = (e) => {
+            e.preventDefault();
+            card.classList.remove('border-amber-400');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        };
+
+        const rotBtn = card.querySelector('[data-rot]');
+        if (rotBtn) rotBtn.onclick = () => { AssetForge.rotateSlot(slot.id); renderAssetForgeModal(); };
+        const clrBtn = card.querySelector('[data-clr]');
+        if (clrBtn) clrBtn.onclick = () => { AssetForge.clearSlot(slot.id); renderAssetForgeModal(); };
+
+        list.appendChild(card);
+    });
+}
+
+function toggleAssetForgeModal() {
+    const modal = document.getElementById('asset-forge-modal');
+    if (!modal) return;
+    if (modal.classList.contains('hidden')) {
+        renderAssetForgeModal();
         modal.classList.remove('hidden');
         modal.classList.add('flex');
     } else {

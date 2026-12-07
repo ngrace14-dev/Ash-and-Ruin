@@ -44,14 +44,14 @@ function createCarcass(ent) {
     });
 }
 
-function spawnProjectile(x, y, z, vx, vy, vz, dmg, isMagic, color, ownerFaction) {
+function spawnProjectile(x, y, z, vx, vy, vz, dmg, isMagic, color, ownerFaction, isHarpoon = false) {
     const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(isMagic ? 0.34 : 0.18, 6, 6),
+        new THREE.SphereGeometry(isHarpoon ? 0.24 : (isMagic ? 0.34 : 0.18), 6, 6),
         new THREE.MeshBasicMaterial({ color })
     );
     mesh.position.set(x, y, z);
     scene.add(mesh);
-    projectiles.push({ x, y, z, vx, vy, vz, dmg, isMagic, ownerFaction, life: 2.6, mesh });
+    projectiles.push({ x, y, z, vx, vy, vz, dmg, isMagic, isHarpoon, ownerFaction, life: 2.6, mesh });
 }
 
 function spawnParticleBurst(x, y, z, color, count = 8, speed = 5) {
@@ -270,6 +270,11 @@ function performTailSweep() {
     const radius = 5.2 + Player.growth * 5.0;
 
     spawnParticleBurst(Player.x, Player.y + 0.8, Player.z, 0xfbbf24, 12, 7.5);
+    if (Player.tetherCount > 0) {
+        Player.tetherCount = 0;
+        spawnFloatingText(Player.x, Player.y + 2.5, Player.z, '⛓️ CHAINS SNAPPED!', '#fbbf24');
+        logEvent('⛓️ Tail Sweep snapped all Harpoon Tethers!', 'text-amber-300 font-bold');
+    }
 
     for (let i = entities.length - 1; i >= 0; i--) {
         const e = entities[i];
@@ -291,9 +296,22 @@ function performTailSweep() {
 function damageNPC(idx, dmg, isElemental) {
     const e = entities[idx];
     if (!e) return;
-    e.hp -= dmg;
+
+    // Apply Sovereign Adaptive Resistances
+    let finalDmg = dmg;
+    if (e.isSovereign) {
+        const trophies = Player.sovereign.trophies || [];
+        const counters = Player.sovereign.counterTraits || [];
+        if (isElemental && (trophies.includes('SPELL_WARD') || counters.includes('ARCANE_AEGIS'))) {
+            finalDmg *= 0.65;
+        } else if (!isElemental && counters.includes('TITAN_PARRY')) {
+            finalDmg *= 0.75;
+        }
+    }
+
+    e.hp -= finalDmg;
     spawnParticleBurst(e.x, e.y + 1.2, e.z, isElemental ? 0xf97316 : 0xdc2626, 5, 4);
-    spawnFloatingText(e.x, e.y + 2.1, e.z, `-${Math.round(dmg)}`, isElemental ? '#fb923c' : '#fde047');
+    spawnFloatingText(e.x, e.y + 2.1, e.z, `-${Math.round(finalDmg)}`, isElemental ? '#fb923c' : '#fde047');
 
     if (e.faction in Player.standings && e.hp > 0) {
         shiftStanding(e.faction, -4, 'Aggression');

@@ -8,6 +8,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Three.js r128 for 3D World, Procedural Dragon & Combat -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <!-- Tone.js for procedural dragon roars, breath & medieval combat audio -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <!-- Medieval Fantasy + Clean UI Fonts -->
@@ -179,6 +180,9 @@
                 <div class="flex gap-1.5">
                     <button id="btn-open-factions" class="action-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold text-sky-300 flex items-center gap-1" title="Factions, Mythos & War Front (F)">
                         <span>⚔️</span><span>Realm</span>
+                    </button>
+                    <button id="btn-open-assets" class="action-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold text-purple-300 flex items-center gap-1" title="Meshy .GLB Asset Forge (G)">
+                        <span>📦</span><span>Assets</span>
                     </button>
                     <button id="btn-open-evo" class="action-btn evo-ready rounded-lg px-2.5 py-1.5 text-xs font-semibold text-amber-300 flex items-center gap-1" title="Evolution & Mutations (M)">
                         <span>🧬</span><span>Evolve</span>
@@ -500,6 +504,20 @@
         </div>
     </div>
 
+    <!-- ==================== MESHY .GLB ASSET FORGE MODAL ==================== -->
+    <div id="asset-forge-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-sm">
+        <div class="panel-dark rounded-2xl max-w-2xl w-full p-5 sm:p-6 border border-purple-500/40 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h2 class="font-cinzel text-lg sm:text-xl font-bold text-purple-300">📦 Meshy .GLB Asset Forge</h2>
+                    <p class="text-xs text-slate-300 mt-0.5">Drag & drop exported .glb models onto any slot. Saved locally in IndexedDB (100% file:// CORS-safe).</p>
+                </div>
+                <button id="btn-close-assets" class="action-btn rounded-lg px-2.5 py-1 text-sm font-bold text-slate-300">✕</button>
+            </div>
+            <div id="asset-forge-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4"></div>
+        </div>
+    </div>
+
     <!-- ==================== FIELD GUIDE / CONTROLS MODAL ==================== -->
     <div id="help-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
         <div class="panel-dark rounded-2xl max-w-lg w-full p-5 sm:p-6 border border-amber-500/40">
@@ -565,6 +583,7 @@
         <script defer src='js/constants.js'></script>
     <script defer src='js/state.js'></script>
     <script defer src='js/audio.js'></script>
+    <script defer src='js/asset_forge.js'></script>
     <script defer src='js/world.js'></script>
     <script defer src='js/dragon.js'></script>
     <script defer src='js/factions.js'></script>

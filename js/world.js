@@ -411,10 +411,37 @@ function updateSettlementVisuals(settlementId) {
                 st.brazierMesh.material.emissiveIntensity = 0.6;
             }
         }
-        if (st.type === 'HUT' && !st.destroyed && st.roofMesh && s.state === 'CURSED') {
-            st.roofMesh.material.color.setHex(0x4c1d95);
+        if (st.type === 'HUT' || st.type === 'TENT') {
+            if (st.roofMesh && s.state === 'CURSED') {
+                st.roofMesh.material.color.setHex(0x4c1d95);
+            }
         }
     });
+}
+
+function spawnAncestralMonument(site) {
+    const sy = getTerrainHeight(site.x, site.z);
+    const monGroup = new THREE.Group();
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.7, flatShading: true });
+    const glowColor = site.mythosType === 'EVIL' ? 0x9333ea : 0xfbbf24;
+    const gemMat = new THREE.MeshStandardMaterial({ color: glowColor, emissive: glowColor, emissiveIntensity: 0.9 });
+
+    // Ossified Titan Ribcage Arches
+    for (let i = -1; i <= 1; i++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.32, 6, 14, Math.PI), boneMat);
+        rib.position.set(0, 0.2, i * 2.1);
+        rib.castShadow = true;
+        monGroup.add(rib);
+    }
+
+    // Ancestral Leyline Obelisk / Crystal
+    const obelisk = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), gemMat);
+    obelisk.position.set(0, 3.2, 0);
+    monGroup.add(obelisk);
+
+    monGroup.scale.setScalar(Math.max(0.9, Math.min(2.4, site.scale * 0.5)));
+    monGroup.position.set(site.x, sy, site.z);
+    scene.add(monGroup);
 }
 
 

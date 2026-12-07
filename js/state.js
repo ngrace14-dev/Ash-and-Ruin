@@ -91,7 +91,9 @@ const Player = {
         independent: false,
         gearTier: 0,
         idleTimer: 0,
-        pawnIds: []
+        pawnIds: [],
+        trophies: [],
+        counterTraits: []
     },
 
     // Cooldowns
@@ -150,7 +152,8 @@ const WorldState = {
     },
     activeRaid: null, // { settlementId, type, attackersFaction, timer, bellPulse }
     raidCooldown: 38,
-    rumorCooldown: 0
+    rumorCooldown: 0,
+    ancestralSites: [] // { gen, x, z, scale, lineage, mythosType }
 };
 
 // Three.js Scene & Shared Simulation Collections

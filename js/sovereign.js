@@ -82,7 +82,9 @@ function forgeSovereign(entityId) {
         independent: false,
         gearTier: 0,
         idleTimer: 0,
-        pawnIds: []
+        pawnIds: [],
+        trophies: [],
+        counterTraits: []
     };
 
     SoundFX.playRoar();
@@ -146,14 +148,28 @@ function triggerSuccessorIncursion() {
     if (Player.sovereign.independent) return;
     Player.sovereign.independent = true;
     Player.sovereign.loathing = 100;
+
+    // Adaptive Nemesis Counter-Builds based on Player's combat habits
+    const counters = Player.sovereign.counterTraits || [];
+    if ((Player.skills.wings >= 5 || Player.isFlying) && !counters.includes('ANTI_AIR_HARPOONS')) {
+        counters.push('ANTI_AIR_HARPOONS');
+    }
+    if (Player.skills.arcana >= 5 && !counters.includes('ARCANE_AEGIS')) {
+        counters.push('ARCANE_AEGIS');
+    }
+    if (Player.skills.savagery >= 5 && !counters.includes('TITAN_PARRY')) {
+        counters.push('TITAN_PARRY');
+    }
+    Player.sovereign.counterTraits = counters;
+
     const sov = getSovereignEntity();
     if (sov) {
         sov.name = sov.name.replace('[Sovereign]', '[THE SUCCESSOR]');
         Player.sovereign.name = sov.name;
         if (sov.sovereignHalo) sov.sovereignHalo.material.color.setHex(0xef4444);
 
-        // Rally Dragon-Slayer escorts if Sovereign has fewer than 2 Pawns
-        const needed = Math.max(0, 2 - Player.sovereign.pawnIds.length);
+        const warbandCount = (Player.sovereign.trophies || []).includes('REBEL_WARBAND') ? 3 : 2;
+        const needed = Math.max(0, warbandCount - Player.sovereign.pawnIds.length);
         for (let i = 0; i < needed; i++) {
             const escort = spawnNPC('SLAYER', sov.x + (i + 1) * 4, sov.z + 3, Player.x, Player.z, { force: true });
             if (escort) {
@@ -166,7 +182,8 @@ function triggerSuccessorIncursion() {
         spawnFloatingText(sov.x, sov.y + 3, sov.z, 'THE SUCCESSOR AWAKENS!', '#ef4444');
     }
     SoundFX.playWarHorn();
-    logEvent(`⚔️ SUCCESSION INCURSION! ${Player.sovereign.name} severs your chains and marches with Dragon-Slayers to claim your heart!`, 'text-red-400 font-bold');
+    const counterText = counters.length > 0 ? ` Counter-Builds: ${counters.join(', ')}.` : '';
+    logEvent(`⚔️ SUCCESSION INCURSION! ${Player.sovereign.name} severs your chains and marches with Dragon-Slayers!${counterText}`, 'text-red-400 font-bold');
 }
 
 function awardSovereignKill(victim) {
@@ -177,6 +194,23 @@ function awardSovereignKill(victim) {
     Player.sovereign.xp += xpGain;
     Player.sovereign.slayerPoints += victim.herdedToSovereign ? 2 : 1;
     Player.sovereign.idleTimer = 0;
+
+    // Adaptive Monster-Slayer Trophies
+    const trophies = Player.sovereign.trophies || [];
+    if (victim.faction === 'WYVERNS' && !trophies.includes('AERIAL_GRAPNEL')) {
+        trophies.push('AERIAL_GRAPNEL');
+        logEvent(`🪝 ${sov.name} mastered AERIAL GRAPNEL from slaying Wyverns!`, 'text-orange-300');
+    } else if (victim.faction === 'MAGES' && !trophies.includes('SPELL_WARD')) {
+        trophies.push('SPELL_WARD');
+        logEvent(`🛡️ ${sov.name} forged a SPELL-PARRY WARD from slaying Astral Mages!`, 'text-purple-300');
+    } else if (victim.isBoss && !trophies.includes('REBEL_WARBAND')) {
+        trophies.push('REBEL_WARBAND');
+        logEvent(`⚔️ ${sov.name} rallied a REBEL WARBAND after felling a Commander!`, 'text-amber-300');
+    } else if (victim.faction === 'WILDLIFE' && !trophies.includes('IRON_VITALITY')) {
+        trophies.push('IRON_VITALITY');
+        logEvent(`❤️ ${sov.name} gained IRON VITALITY from hunting wild beasts!`, 'text-emerald-300');
+    }
+    Player.sovereign.trophies = trophies;
 
     // Level up Sovereign Stage (I -> V) every 100 XP
     while (Player.sovereign.xp >= 100 && Player.sovereign.stage < 5) {
@@ -295,6 +329,34 @@ function devourSuccessor() {
 }
 
 function startNextGenerationRebirth() {
+    // 4c: Generational World Memory — Ancestral Titan Monument & Surviving Orders
+    const monX = Math.hypot(Player.x + 168, Player.z + 168) < 28 ? -105 : Player.x;
+    const monZ = Math.hypot(Player.x + 168, Player.z + 168) < 28 ? -105 : Player.z;
+    const site = {
+        gen: Player.generation,
+        x: monX,
+        z: monZ,
+        scale: 0.52 + Player.growth * 1.98,
+        lineage: Player.lineage,
+        mythosType: Player.mythos.dread >= Player.mythos.reverence ? 'EVIL' : 'GOOD'
+    };
+    WorldState.ancestralSites.push(site);
+    spawnAncestralMonument(site);
+
+    // Preserve surviving Dragon-Knights as an Ancestral Order
+    Player.swornRetinue.forEach(rid => {
+        const knight = entities.find(e => e.id === rid);
+        if (knight) {
+            knight.isAncestralOrder = true;
+            knight.destX = null;
+            knight.destZ = null;
+            knight.name = `Ancestral ${knight.name}`;
+        }
+    });
+    Player.swornRetinue = [];
+    Player.divineBlessings = [];
+    Player.maxShades = Math.min(7, 5 + WorldState.ancestralSites.length);
+
     Player.generation += 1;
     Player.growth = 0.05;
     Player.growthCap = Math.max(1.0, Player.growthCap);
@@ -310,8 +372,10 @@ function startNextGenerationRebirth() {
 
     Player.sovereign = {
         bonded: false, entityId: null, name: '', stage: 1, xp: 0,
-        slayerPoints: 0, loathing: 0, independent: false, gearTier: 0, idleTimer: 0, pawnIds: []
+        slayerPoints: 0, loathing: 0, independent: false, gearTier: 0, idleTimer: 0, pawnIds: [],
+        trophies: [], counterTraits: []
     };
+    Player.tetherCount = 0;
     Player.x = -168;
     Player.z = -168;
     Player.y = Math.max(WATER_LEVEL, getTerrainHeight(-168, -168));
@@ -374,10 +438,23 @@ function updateSovereignSystem(dt) {
         }
     });
 
-    // Independent Successor marches toward Player!
+    // Independent Successor marches toward Player & uses Adaptive Grapnel Harpoons
     if (Player.sovereign.independent && !Player.isDead) {
         sov.destX = Player.x;
         sov.destZ = Player.z;
+        const trophies = Player.sovereign.trophies || [];
+        const counters = Player.sovereign.counterTraits || [];
+        if (trophies.includes('IRON_VITALITY')) {
+            sov.hp = Math.min(sov.maxHp, sov.hp + 1.5 * dt);
+        }
+        const dPlayer = Math.hypot(Player.x - sov.x, Player.z - sov.z);
+        if ((trophies.includes('AERIAL_GRAPNEL') || counters.includes('ANTI_AIR_HARPOONS')) &&
+            dPlayer < 36 && dPlayer > 5 && sov.attackCd <= 0) {
+            sov.attackCd = 2.4;
+            const dx = Player.x - sov.x, dy = (Player.y + 1.2) - (sov.y + 1.5), dz = Player.z - sov.z;
+            const len = Math.hypot(dx, dy, dz) || 1;
+            spawnProjectile(sov.x, sov.y + 1.5, sov.z, (dx / len) * 28, (dy / len) * 28, (dz / len) * 28, 16, false, 0xfbbf24, 'SOVEREIGN_HERO', true);
+        }
     }
 }
 

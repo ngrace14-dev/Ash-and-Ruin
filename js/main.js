@@ -40,6 +40,11 @@ function initThreeScene() {
     buildTerrainAndLandmarks();
     buildDragonModel();
     spawnInitialEcosystem();
+    if (typeof AssetForge !== 'undefined') {
+        AssetForge.init().then(() => {
+            Object.keys(AssetForge.cache).forEach(sid => AssetForge.hotSwapLiveModels(sid));
+        });
+    }
 
     window.addEventListener('resize', onWindowResize);
     setupInputHandlers();
@@ -98,7 +103,8 @@ function updatePlayer(dt) {
                 if (s.custodians > 0) shrineHealMult *= 2.0;
             }
         });
-        const healMult = shrineHealMult > 1.0 ? shrineHealMult : (dNest < 34 ? 2.5 : 1.0);
+        const nearAncestral = WorldState.ancestralSites.some(site => Math.hypot(Player.x - site.x, Player.z - site.z) < 38);
+        const healMult = nearAncestral ? 3.5 : (shrineHealMult > 1.0 ? shrineHealMult : (dNest < 34 ? 2.5 : 1.0));
         const healAmt = (4.5 + Player.growth * 10) * healMult * dt;
         for (const k in Player.parts) {
             Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + healAmt);
@@ -183,7 +189,11 @@ function updatePlayer(dt) {
             Player.vy = THREE.MathUtils.lerp(Player.vy, -1.0, dt * 3);
         }
 
-        Player.y = Math.min(MAX_ALTITUDE, Player.y + Player.vy * dt);
+        const effectiveMaxAlt = Math.max(groundY + 2, MAX_ALTITUDE - Player.tetherCount * 38);
+        if (Player.tetherCount > 0) {
+            Player.vy -= Player.tetherCount * 5.5 * dt;
+        }
+        Player.y = Math.min(effectiveMaxAlt, Player.y + Player.vy * dt);
         if (Player.y <= groundY + 0.25 || Player.stamina <= 0) {
             Player.y = groundY;
             Player.vy = 0;
@@ -239,6 +249,7 @@ function setupInputHandlers() {
         if (e.code === 'Space' && !Player.isFlying) toggleFlightOrLeap();
         if (e.code === 'KeyM') toggleEvoModal();
         if (e.code === 'KeyF') toggleFactionsModal();
+        if (e.code === 'KeyG') toggleAssetForgeModal();
     });
     window.addEventListener('keyup', (e) => {
         Keys[e.code] = false;
@@ -374,6 +385,12 @@ function setupInputHandlers() {
         document.getElementById('factions-modal').classList.remove('flex');
     };
 
+    document.getElementById('btn-open-assets').onclick = (e) => { e.currentTarget.blur(); toggleAssetForgeModal(); };
+    document.getElementById('btn-close-assets').onclick = () => {
+        document.getElementById('asset-forge-modal').classList.add('hidden');
+        document.getElementById('asset-forge-modal').classList.remove('flex');
+    };
+
     document.getElementById('btn-open-help').onclick = (e) => {
         e.currentTarget.blur();
         document.getElementById('help-modal').classList.remove('hidden');
@@ -472,6 +489,9 @@ function animate() {
     if (dragonRefs.astralCrystal) {
         dragonRefs.astralCrystal.rotation.y += dt * 1.1;
         dragonRefs.astralRing.rotation.z -= dt * 0.7;
+    }
+    if (typeof activeMixers !== 'undefined') {
+        for (const m of activeMixers) m.update(dt);
     }
 
     updatePlayer(dt);

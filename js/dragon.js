@@ -179,6 +179,11 @@ function applyDragonAppearance() {
     dragonRefs.scaleMat.color.setHex(lin.color);
     dragonRefs.bellyMat.color.setHex(lin.accent);
     dragonRefs.wingMat.color.setHex(lin.color);
+    if (dragonRefs.customGlbMesh) {
+        dragonRefs.customGlbMesh.traverse(n => {
+            if (n.isMesh && n.material) n.material.color.setHex(lin.color);
+        });
+    }
 
     let stIdx = 0;
     for (let i = 0; i < STAGES.length; i++) {
@@ -219,6 +224,10 @@ function applyDragonAppearance() {
 
 function animateDragonRig(dt, moveMag, sprinting) {
     const t = performance.now() * 0.001;
+    if (typeof AssetForge !== 'undefined') {
+        AssetForge.shaderUniforms.uTime.value = t;
+        AssetForge.shaderUniforms.uFlap.value = THREE.MathUtils.lerp(AssetForge.shaderUniforms.uFlap.value, Player.isFlying ? 1.0 : 0.15, dt * 6);
+    }
     dragonGroup.position.set(Player.x, Player.y, Player.z);
     dragonGroup.rotation.y = Player.yaw;
 
