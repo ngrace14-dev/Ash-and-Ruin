@@ -1,0 +1,496 @@
+/* ============================================================================
+ * SCALES OF RUIN: MAIN LOOP, PHYSICS, CAMERA & INPUT BINDINGS
+ * ============================================================================ */
+
+function initThreeScene() {
+    const container = document.getElementById('game-canvas-container');
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x131926);
+    scene.fog = new THREE.FogExp2(0x161e2e, 0.0032);
+
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 950);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.id = 'three-canvas';
+    container.appendChild(renderer.domElement);
+
+    clock = new THREE.Clock();
+
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x292524, 0.65);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfef08a, 1.15);
+    sunLight.position.set(-140, 220, -110);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 650;
+    const d = 280;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    buildTerrainAndLandmarks();
+    buildDragonModel();
+    spawnInitialEcosystem();
+
+    window.addEventListener('resize', onWindowResize);
+    setupInputHandlers();
+}
+
+function updatePlayer(dt) {
+    if (!gameStarted || Player.isDead) return;
+
+    Player.cdBite = Math.max(0, Player.cdBite - dt);
+    Player.cdBreath = Math.max(0, Player.cdBreath - dt);
+    Player.cdTail = Math.max(0, Player.cdTail - dt);
+    Player.cdRoar = Math.max(0, Player.cdRoar - dt);
+    Player.animAttackTimer = Math.max(0, Player.animAttackTimer - dt);
+    Player.animBreathTimer = Math.max(0, Player.animBreathTimer - dt);
+
+    Player.hunger = Math.max(0, Player.hunger - dt * 0.30);
+    Player.thirst = Math.max(0, Player.thirst - dt * 0.38);
+    if (Player.hunger <= 0 || Player.thirst <= 0) {
+        Player.parts.core -= dt * 1.1;
+        if (Player.parts.core <= -40) triggerPlayerDeath('Succumbed to starvation and dehydration.');
+    }
+
+    if (Player.bleedRate > 0) {
+        Player.parts.core -= Player.bleedRate * dt;
+        Player.bleedRate = Math.max(0, Player.bleedRate - dt * 0.12);
+    }
+
+    if (Player.isComa) {
+        Player.comaTimer -= dt;
+        const fatalThreshold = -(35 + Player.skills.toughness * 2.2);
+        if (Player.parts.core <= fatalThreshold) {
+            triggerPlayerDeath('Bled out while unconscious in a Recovery Coma.');
+            return;
+        }
+        if (Player.comaTimer <= 0) {
+            Player.isComa = false;
+            Player.parts.core = Math.max(12, Player.parts.core);
+            Player.parts.head = Math.max(12, Player.parts.head);
+            document.getElementById('damage-vignette').style.opacity = '0';
+            logEvent('🔥 You claw back to consciousness, scarred and tougher!', 'text-amber-300');
+        }
+        const gy = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
+        Player.y = THREE.MathUtils.lerp(Player.y, gy, dt * 6);
+        animateDragonRig(dt, 0, false);
+        return;
+    }
+
+    if (Player.isResting) {
+        const dNest = Math.hypot(Player.x + 175, Player.z + 175);
+        let shrineHealMult = 1.0;
+        ['oakhaven', 'millford'].forEach(sid => {
+            const lm = LANDMARKS.find(l => l.id === sid);
+            const s = WorldState.settlements[sid];
+            if (lm && Math.hypot(Player.x - lm.x, Player.z - lm.z) < 45) {
+                if (s.state === 'SANCTUARY' || s.state === 'CURSED') shrineHealMult = Math.max(shrineHealMult, 3.0);
+                if (s.custodians > 0) shrineHealMult *= 2.0;
+            }
+        });
+        const healMult = shrineHealMult > 1.0 ? shrineHealMult : (dNest < 34 ? 2.5 : 1.0);
+        const healAmt = (4.5 + Player.growth * 10) * healMult * dt;
+        for (const k in Player.parts) {
+            Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + healAmt);
+        }
+        Player.stamina = Math.min(Player.maxStamina, Player.stamina + 28 * dt);
+        Player.mana = Math.min(Player.maxMana, Player.mana + 22 * dt);
+    } else {
+        if (Player.hunger > 25 && Player.thirst > 25) {
+            for (const k in Player.parts) {
+                Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + 0.65 * dt);
+            }
+        }
+        Player.mana = Math.min(Player.maxMana, Player.mana + 8.5 * dt);
+    }
+
+    let moveFwd = 0, moveSide = 0;
+    if (Keys['KeyW'] || Keys['ArrowUp']) moveFwd += 1;
+    if (Keys['KeyS'] || Keys['ArrowDown']) moveFwd -= 1;
+    if (Keys['KeyA'] || Keys['ArrowLeft']) moveSide -= 1;
+    if (Keys['KeyD'] || Keys['ArrowRight']) moveSide += 1;
+
+    if (TouchInput.active) {
+        moveSide += TouchInput.joyX;
+        moveFwd -= TouchInput.joyY;
+    }
+
+    const inputMag = Math.min(1, Math.hypot(moveFwd, moveSide));
+    if (inputMag > 0.08 && Player.isResting) Player.isResting = false;
+
+    const sprinting = (Keys['ShiftLeft'] || Keys['ShiftRight'] || TouchInput.sprint) && Player.stamina > 3;
+    const wingSkillBonus = 1 + (Player.skills.wings - 1) * 0.025;
+    const zephyrBonus = Player.equippedHide === 'skymembrane' ? 1.30 : 1.0;
+    const clawPenalty = Player.parts.claws < Player.maxPartHp * 0.25 && !Player.isFlying ? 0.6 : 1.0;
+
+    let baseSpeed = Player.isFlying ? (16.5 * zephyrBonus) : 9.5;
+    baseSpeed *= wingSkillBonus * clawPenalty * getActiveShadeAuraBonuses().speedMult;
+    if (sprinting && inputMag > 0.1) {
+        baseSpeed *= 1.48;
+        const drain = Player.isFlying && Player.equippedHide === 'skymembrane' ? 8 : 12;
+        Player.stamina = Math.max(0, Player.stamina - drain * dt);
+        Player.skills.wings = Math.min(50, Player.skills.wings + 0.09 * dt);
+    } else if (!Player.isFlying) {
+        Player.stamina = Math.min(Player.maxStamina, Player.stamina + 14 * dt);
+    }
+
+    if (inputMag > 0.08) {
+        const camFwdX = -Math.sin(CamState.yaw);
+        const camFwdZ = -Math.cos(CamState.yaw);
+        const camRightX = Math.cos(CamState.yaw);
+        const camRightZ = -Math.sin(CamState.yaw);
+
+        const dirX = camFwdX * moveFwd + camRightX * moveSide;
+        const dirZ = camFwdZ * moveFwd + camRightZ * moveSide;
+        const targetYaw = Math.atan2(dirX, dirZ);
+
+        let diff = targetYaw - Player.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        Player.yaw += diff * Math.min(1, dt * (Player.isFlying ? 5.5 : 8.5));
+        Player.roll = THREE.MathUtils.lerp(Player.roll, -diff * (Player.isFlying ? 0.45 : 0.1), dt * 6);
+
+        Player.x += Math.sin(Player.yaw) * baseSpeed * inputMag * dt;
+        Player.z += Math.cos(Player.yaw) * baseSpeed * inputMag * dt;
+    } else {
+        Player.roll = THREE.MathUtils.lerp(Player.roll, 0, dt * 6);
+    }
+
+    Player.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.x));
+    Player.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.z));
+
+    const groundY = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
+    if (Player.isFlying) {
+        const drainMult = Player.equippedHide === 'skymembrane' ? 0.7 : 1.0;
+        Player.stamina = Math.max(0, Player.stamina - 3.6 * drainMult * dt);
+        Player.skills.wings = Math.min(50, Player.skills.wings + 0.07 * dt);
+
+        if (Keys['Space']) {
+            Player.vy = THREE.MathUtils.lerp(Player.vy, 8.5, dt * 4);
+        } else if (Keys['KeyC'] || Keys['ControlLeft'] || TouchInput.descend) {
+            Player.vy = THREE.MathUtils.lerp(Player.vy, -11.0, dt * 5);
+        } else {
+            Player.vy = THREE.MathUtils.lerp(Player.vy, -1.0, dt * 3);
+        }
+
+        Player.y = Math.min(MAX_ALTITUDE, Player.y + Player.vy * dt);
+        if (Player.y <= groundY + 0.25 || Player.stamina <= 0) {
+            Player.y = groundY;
+            Player.vy = 0;
+            Player.isFlying = false;
+        }
+    } else {
+        Player.vy -= 20 * dt;
+        Player.y += Player.vy * dt;
+        if (Player.y <= groundY) {
+            Player.y = groundY;
+            Player.vy = 0;
+        }
+    }
+
+    animateDragonRig(dt, inputMag, sprinting);
+}
+
+function updateCamera(dt) {
+    const lookY = Player.y + 1.4 + Player.growth * 1.4;
+    const horizDist = CamState.distance * Math.cos(CamState.pitch);
+    let camX = Player.x + Math.sin(CamState.yaw) * horizDist;
+    let camZ = Player.z + Math.cos(CamState.yaw) * horizDist;
+    let camY = lookY + CamState.distance * Math.sin(CamState.pitch);
+
+    if (CamState.shake > 0.01) {
+        camX += (Math.random() - 0.5) * CamState.shake;
+        camY += (Math.random() - 0.5) * CamState.shake;
+        camZ += (Math.random() - 0.5) * CamState.shake;
+        CamState.shake = Math.max(0, CamState.shake - dt * 1.5);
+    }
+
+    const floorY = Math.max(WATER_LEVEL + 0.5, getTerrainHeight(camX, camZ) + 0.9);
+    if (camY < floorY) camY = floorY;
+
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(Player.x, lookY, Player.z);
+}
+
+function setupInputHandlers() {
+    window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+            e.preventDefault();
+        }
+        Keys[e.code] = true;
+        if (!gameStarted) return;
+        if (e.code === 'Digit1') performBite();
+        if (e.code === 'Digit2') performBreath();
+        if (e.code === 'Digit3') performTailSweep();
+        if (e.code === 'KeyV') performSovereignRoar();
+        if (e.code === 'KeyB') performBind();
+        if (e.code === 'KeyE' || e.code === 'Digit4') performInteract();
+        if (e.code === 'KeyR') toggleRest();
+        if (e.code === 'Space' && !Player.isFlying) toggleFlightOrLeap();
+        if (e.code === 'KeyM') toggleEvoModal();
+        if (e.code === 'KeyF') toggleFactionsModal();
+    });
+    window.addEventListener('keyup', (e) => {
+        Keys[e.code] = false;
+    });
+
+    const canvas = renderer.domElement;
+    canvas.addEventListener('mousedown', (e) => {
+        CamState.isDragging = true;
+        CamState.lastX = e.clientX;
+        CamState.lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { CamState.isDragging = false; });
+    window.addEventListener('mousemove', (e) => {
+        if (!CamState.isDragging) return;
+        const dx = e.clientX - CamState.lastX;
+        const dy = e.clientY - CamState.lastY;
+        CamState.lastX = e.clientX;
+        CamState.lastY = e.clientY;
+        CamState.yaw -= dx * 0.0065;
+        CamState.pitch = THREE.MathUtils.clamp(CamState.pitch + dy * 0.0055, 0.08, 1.25);
+    });
+    canvas.addEventListener('wheel', (e) => {
+        CamState.distance = THREE.MathUtils.clamp(CamState.distance + e.deltaY * 0.015, 7, 88);
+    }, { passive: true });
+
+    let camTouchId = null;
+    canvas.addEventListener('touchstart', (e) => {
+        for (const t of e.changedTouches) {
+            if (camTouchId === null) {
+                camTouchId = t.identifier;
+                CamState.lastX = t.clientX;
+                CamState.lastY = t.clientY;
+            }
+        }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+        for (const t of e.changedTouches) {
+            if (t.identifier === camTouchId) {
+                const dx = t.clientX - CamState.lastX;
+                const dy = t.clientY - CamState.lastY;
+                CamState.lastX = t.clientX;
+                CamState.lastY = t.clientY;
+                CamState.yaw -= dx * 0.008;
+                CamState.pitch = THREE.MathUtils.clamp(CamState.pitch + dy * 0.0065, 0.08, 1.25);
+            }
+        }
+    }, { passive: true });
+    canvas.addEventListener('touchend', (e) => {
+        for (const t of e.changedTouches) {
+            if (t.identifier === camTouchId) camTouchId = null;
+        }
+    });
+
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    const updateJoystick = (clientX, clientY) => {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.38;
+        let dx = clientX - cx, dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+        }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        TouchInput.joyX = dx / maxR;
+        TouchInput.joyY = dy / maxR;
+    };
+    joyZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const t = e.changedTouches[0];
+        TouchInput.active = true;
+        TouchInput.id = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+    }, { passive: false });
+    joyZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+            if (t.identifier === TouchInput.id) updateJoystick(t.clientX, t.clientY);
+        }
+    }, { passive: false });
+    const resetJoystick = () => {
+        TouchInput.active = false;
+        TouchInput.id = null;
+        TouchInput.joyX = 0;
+        TouchInput.joyY = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+    };
+    joyZone.addEventListener('touchend', resetJoystick);
+    joyZone.addEventListener('touchcancel', resetJoystick);
+
+    const btnSprint = document.getElementById('btn-touch-sprint');
+    btnSprint.addEventListener('touchstart', (e) => { e.preventDefault(); TouchInput.sprint = true; });
+    btnSprint.addEventListener('touchend', () => { TouchInput.sprint = false; });
+
+    const btnDown = document.getElementById('btn-touch-down');
+    btnDown.addEventListener('touchstart', (e) => { e.preventDefault(); TouchInput.descend = true; });
+    btnDown.addEventListener('touchend', () => { TouchInput.descend = false; });
+
+    const bindAct = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el) el.onclick = () => { el.blur(); fn(); };
+    };
+    bindAct('act-bite', performBite);
+    bindAct('act-breath', performBreath);
+    bindAct('act-tail', performTailSweep);
+    bindAct('act-roar', performSovereignRoar);
+    bindAct('act-bind', performBind);
+    bindAct('act-fly', toggleFlightOrLeap);
+    bindAct('act-interact', performInteract);
+    bindAct('act-rest', toggleRest);
+
+    document.getElementById('btn-start-game').onclick = async () => {
+        gameStarted = true;
+        await SoundFX.init();
+        SoundFX.playMilestone();
+        document.getElementById('start-modal').classList.add('hidden');
+        document.getElementById('hud-root').classList.remove('hidden');
+        logEvent('🔥 You awaken at Ashcrag Nest. Silverlance & Vaelgard war across the valley!', 'text-amber-300');
+    };
+
+    document.getElementById('btn-open-evo').onclick = (e) => { e.currentTarget.blur(); toggleEvoModal(); };
+    document.getElementById('btn-close-evo').onclick = () => {
+        document.getElementById('evo-modal').classList.add('hidden');
+        document.getElementById('evo-modal').classList.remove('flex');
+    };
+
+    document.getElementById('btn-open-factions').onclick = (e) => { e.currentTarget.blur(); toggleFactionsModal(); };
+    document.getElementById('btn-close-factions').onclick = () => {
+        document.getElementById('factions-modal').classList.add('hidden');
+        document.getElementById('factions-modal').classList.remove('flex');
+    };
+
+    document.getElementById('btn-open-help').onclick = (e) => {
+        e.currentTarget.blur();
+        document.getElementById('help-modal').classList.remove('hidden');
+        document.getElementById('help-modal').classList.add('flex');
+    };
+    document.getElementById('btn-close-help').onclick = () => {
+        document.getElementById('help-modal').classList.add('hidden');
+        document.getElementById('help-modal').classList.remove('flex');
+    };
+
+    document.getElementById('btn-toggle-audio').onclick = (e) => {
+        SoundFX.enabled = !SoundFX.enabled;
+        e.currentTarget.textContent = SoundFX.enabled ? '🔊' : '🔇';
+        e.currentTarget.blur();
+    };
+
+    document.getElementById('btn-rebirth-keep').onclick = () => respawnPlayer(true);
+    document.getElementById('btn-rebirth-fresh').onclick = () => respawnPlayer(false);
+    document.getElementById('btn-death-succession').onclick = () => startNextGenerationRebirth();
+    document.getElementById('btn-devour-successor').onclick = () => devourSuccessor();
+    document.getElementById('btn-cycle-successor').onclick = () => startNextGenerationRebirth();
+}
+
+function respawnPlayer(keepProgress) {
+    Player.x = -168;
+    Player.z = -168;
+    Player.y = Math.max(WATER_LEVEL, getTerrainHeight(-168, -168));
+    Player.vy = 0;
+    Player.isDead = false;
+    Player.isComa = false;
+    Player.isFlying = false;
+    Player.isResting = false;
+    Player.bleedRate = 0;
+    Player.hunger = 85;
+    Player.thirst = 90;
+    Player.stamina = 100;
+    Player.mana = 100;
+
+    if (keepProgress) {
+        Player.growth = Math.max(0.05, Player.growth * 0.85);
+    } else {
+        Player.growth = 0.05;
+        Player.growthCap = 1.00;
+        Player.generation = 1;
+        Player.successorWins = 0;
+        Player.harpoonResist = 0;
+        Player.stageIdx = 0;
+        Player.hoard = 0;
+        Player.evoPoints = 1;
+        Player.questIndex = 0;
+        Player.lineage = 'infernal';
+        Player.cultSubjugated = false;
+        Player.sovereign = {
+            bonded: false, entityId: null, name: '', stage: 1, xp: 0,
+            slayerPoints: 0, loathing: 0, independent: false, gearTier: 0, idleTimer: 0, pawnIds: []
+        };
+        Player.divineBlessings = [];
+        Player.swornRetinue = [];
+        Player.mythos = { reverence: 0, dread: 0 };
+        Player.standings = { SILVERLANCE: -5, VAELGARD: -5, FREEFOLK: 0, MAGES: 0, BANDITS: -15, SILVER_BOLT: -10, WYVERNS: -40 };
+        Player.skills = { toughness: 1, savagery: 1, arcana: 1, wings: 1 };
+        Player.unlockedHides = [];
+        Player.equippedHide = null;
+        Player.unlockedWeapons = [];
+        Player.equippedWeapon = null;
+        Player.shadeCommand = 'FOLLOW';
+        while (shades.length > 0) {
+            scene.remove(shades.pop().mesh);
+        }
+        while (soulEchoes.length > 0) {
+            scene.remove(soulEchoes.pop().mesh);
+        }
+        updateHoardVisuals();
+    }
+
+    applyDragonAppearance();
+    for (const k in Player.parts) {
+        Player.parts[k] = Player.maxPartHp;
+    }
+    document.getElementById('damage-vignette').style.opacity = '0';
+    document.getElementById('death-modal').classList.add('hidden');
+    document.getElementById('death-modal').classList.remove('flex');
+    logEvent('🔥 Reborn amid the warm embers of Ashcrag Nest!', 'text-amber-300');
+}
+
+function onWindowResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    if (dragonRefs.astralCrystal) {
+        dragonRefs.astralCrystal.rotation.y += dt * 1.1;
+        dragonRefs.astralRing.rotation.z -= dt * 0.7;
+    }
+
+    updatePlayer(dt);
+    updateEntitiesAndCombat(dt);
+    updateSoulEchoesAndShades(dt);
+    updateSovereignSystem(dt);
+    updateResonanceSystem(dt);
+    WarDirector.update(dt);
+    updateCamera(dt);
+    updateHUD();
+
+    renderer.render(scene, camera);
+}
+
+window.onload = function () {
+    initThreeScene();
+    animate();
+};
+
+
+
+

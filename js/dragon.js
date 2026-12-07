@@ -1,0 +1,283 @@
+/* ============================================================================
+ * SCALES OF RUIN: PROCEDURAL 3D ARTICULATED DRAGON RIG
+ * ============================================================================ */
+
+function buildDragonModel() {
+    dragonGroup = new THREE.Group();
+
+    const scaleMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.18, flatShading: true });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, emissive: 0x7c2d12, emissiveIntensity: 0.35, flatShading: true });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.4, metalness: 0.3 });
+    const wingMembraneMat = new THREE.MeshStandardMaterial({
+        color: 0x991b1b,
+        roughness: 0.65,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92
+    });
+
+    dragonRefs.scaleMat = scaleMat;
+    dragonRefs.bellyMat = bellyMat;
+    dragonRefs.wingMat = wingMembraneMat;
+
+    const bodyRoot = new THREE.Group();
+    dragonGroup.add(bodyRoot);
+    dragonRefs.bodyRoot = bodyRoot;
+
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.15, 2.4), scaleMat);
+    chest.position.set(0, 1.25, 0);
+    chest.castShadow = true;
+    bodyRoot.add(chest);
+
+    const underbelly = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.35, 2.2), bellyMat);
+    underbelly.position.set(0, 0.72, 0);
+    bodyRoot.add(underbelly);
+
+    dragonRefs.spines = [];
+    for (let i = 0; i < 4; i++) {
+        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 4), hornMat);
+        spine.position.set(0, 1.95, -0.8 + i * 0.55);
+        spine.rotation.x = -0.25;
+        bodyRoot.add(spine);
+        dragonRefs.spines.push(spine);
+    }
+
+    const neckPivot = new THREE.Group();
+    neckPivot.position.set(0, 1.45, 1.15);
+    bodyRoot.add(neckPivot);
+    dragonRefs.neckPivot = neckPivot;
+
+    const neckMesh = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.78, 1.35), scaleMat);
+    neckMesh.position.set(0, 0.32, 0.55);
+    neckMesh.rotation.x = -0.35;
+    neckMesh.castShadow = true;
+    neckPivot.add(neckMesh);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.68, 1.15);
+    neckPivot.add(headGroup);
+    dragonRefs.headGroup = headGroup;
+
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.62, 1.15), scaleMat);
+    skull.position.set(0, 0.1, 0.45);
+    skull.castShadow = true;
+    headGroup.add(skull);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), eyeMat);
+    eyeL.position.set(0.4, 0.2, 0.55);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = -0.4;
+    headGroup.add(eyeL, eyeR);
+
+    const jawPivot = new THREE.Group();
+    jawPivot.position.set(0, -0.12, 0.15);
+    headGroup.add(jawPivot);
+    dragonRefs.jawPivot = jawPivot;
+
+    const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.24, 0.98), bellyMat);
+    jawMesh.position.set(0, -0.05, 0.42);
+    jawPivot.add(jawMesh);
+
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1.15, 5), hornMat);
+    hornL.position.set(0.28, 0.48, -0.15);
+    hornL.rotation.x = -1.1;
+    hornL.rotation.z = -0.22;
+    const hornR = hornL.clone();
+    hornR.position.x = -0.28;
+    hornR.rotation.z = 0.22;
+    headGroup.add(hornL, hornR);
+    dragonRefs.horns = [hornL, hornR];
+
+    function createWing(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.62, 1.72, 0.45);
+
+        const bone1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 0.22), scaleMat);
+        bone1.position.set(side * 0.88, 0, 0);
+        bone1.castShadow = true;
+        pivot.add(bone1);
+
+        const outerPivot = new THREE.Group();
+        outerPivot.position.set(side * 1.72, 0, 0);
+        pivot.add(outerPivot);
+
+        const bone2 = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.13, 0.18), hornMat);
+        bone2.position.set(side * 0.95, 0, -0.15);
+        outerPivot.add(bone2);
+
+        const memInner = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.85), wingMembraneMat);
+        memInner.rotation.x = Math.PI / 2;
+        memInner.position.set(side * 0.88, -0.02, -0.85);
+        pivot.add(memInner);
+
+        const memOuter = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.65), wingMembraneMat);
+        memOuter.rotation.x = Math.PI / 2;
+        memOuter.position.set(side * 0.95, -0.02, -0.88);
+        outerPivot.add(memOuter);
+
+        bodyRoot.add(pivot);
+        return { pivot, outerPivot };
+    }
+    dragonRefs.wingL = createWing(1);
+    dragonRefs.wingR = createWing(-1);
+
+    dragonRefs.legs = [];
+    const legCoords = [
+        [ 0.58, 0.85,  0.78],
+        [-0.58, 0.85,  0.78],
+        [ 0.62, 0.85, -0.82],
+        [-0.62, 0.85, -0.82]
+    ];
+    legCoords.forEach(([lx, ly, lz]) => {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(lx, ly, lz);
+        const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.95, 0.42), scaleMat);
+        thigh.position.y = -0.42;
+        thigh.castShadow = true;
+        legPivot.add(thigh);
+
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.62), hornMat);
+        foot.position.set(0, -0.85, 0.14);
+        legPivot.add(foot);
+
+        bodyRoot.add(legPivot);
+        dragonRefs.legs.push(legPivot);
+    });
+
+    dragonRefs.tailSegments = [];
+    let parentTail = bodyRoot;
+    for (let i = 0; i < 4; i++) {
+        const segPivot = new THREE.Group();
+        segPivot.position.set(0, i === 0 ? 1.25 : 0, i === 0 ? -1.18 : -0.88);
+        const w = 0.72 - i * 0.14;
+        const segMesh = new THREE.Mesh(new THREE.BoxGeometry(w, w, 0.95), scaleMat);
+        segMesh.position.z = -0.45;
+        segMesh.castShadow = true;
+        segPivot.add(segMesh);
+
+        if (i === 3) {
+            const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), bellyMat);
+            tailTip.position.z = -1.0;
+            segPivot.add(tailTip);
+            dragonRefs.tailTip = tailTip;
+        }
+
+        parentTail.add(segPivot);
+        dragonRefs.tailSegments.push(segPivot);
+        parentTail = segPivot;
+    }
+
+    Player.y = getTerrainHeight(Player.x, Player.z);
+    dragonGroup.position.set(Player.x, Player.y, Player.z);
+    scene.add(dragonGroup);
+    applyDragonAppearance();
+}
+
+function applyDragonAppearance() {
+    const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+    dragonRefs.scaleMat.color.setHex(lin.color);
+    dragonRefs.bellyMat.color.setHex(lin.accent);
+    dragonRefs.wingMat.color.setHex(lin.color);
+
+    let stIdx = 0;
+    for (let i = 0; i < STAGES.length; i++) {
+        if (Player.growth >= STAGES[i].minGrowth) stIdx = i;
+    }
+    if (stIdx > Player.stageIdx) {
+        Player.stageIdx = stIdx;
+        Player.evoPoints += 1;
+        SoundFX.playMilestone();
+        logEvent(`🔥 EVOLVED TO ${STAGES[stIdx].name.toUpperCase()}! (+1 Evo Pt)`, 'text-amber-300 font-bold');
+        spawnFloatingText(Player.x, Player.y + 3, Player.z, STAGES[stIdx].name, '#fbbf24');
+        if (stIdx >= 1 && Player.questIndex === 2) completeQuest();
+    } else {
+        Player.stageIdx = stIdx;
+    }
+
+    const visualScale = 0.52 + Player.growth * 1.98;
+    dragonGroup.scale.setScalar(visualScale);
+
+    const hornGrow = 0.65 + Player.growth * 1.15;
+    dragonRefs.horns.forEach(h => h.scale.set(1, hornGrow, 1));
+    if (dragonRefs.tailTip) {
+        const maceScale = Player.equippedWeapon === 'tailmace' ? 1.85 : 1.0;
+        dragonRefs.tailTip.scale.setScalar(maceScale);
+    }
+
+    const newMax = Math.round(75 + Player.growth * 345);
+    if (newMax !== Player.maxPartHp) {
+        const ratio = newMax / Player.maxPartHp;
+        for (const k in Player.parts) {
+            Player.parts[k] = Math.min(newMax, Player.parts[k] * ratio);
+        }
+        Player.maxPartHp = newMax;
+    }
+
+    CamState.distance = Math.max(CamState.distance, 10 + visualScale * 4.8);
+}
+
+function animateDragonRig(dt, moveMag, sprinting) {
+    const t = performance.now() * 0.001;
+    dragonGroup.position.set(Player.x, Player.y, Player.z);
+    dragonGroup.rotation.y = Player.yaw;
+
+    const br = dragonRefs.bodyRoot;
+    if (Player.isComa) {
+        br.rotation.z = THREE.MathUtils.lerp(br.rotation.z, 1.35, dt * 6);
+        br.position.y = THREE.MathUtils.lerp(br.position.y, -0.45, dt * 6);
+        return;
+    }
+    if (Player.isResting) {
+        br.rotation.z = THREE.MathUtils.lerp(br.rotation.z, 0, dt * 5);
+        br.position.y = THREE.MathUtils.lerp(br.position.y, -0.58, dt * 5);
+        dragonRefs.wingL.pivot.rotation.z = THREE.MathUtils.lerp(dragonRefs.wingL.pivot.rotation.z, -0.7, dt * 5);
+        dragonRefs.wingR.pivot.rotation.z = THREE.MathUtils.lerp(dragonRefs.wingR.pivot.rotation.z, 0.7, dt * 5);
+        dragonRefs.neckPivot.rotation.x = THREE.MathUtils.lerp(dragonRefs.neckPivot.rotation.x, 0.4, dt * 5);
+        return;
+    }
+
+    br.position.y = THREE.MathUtils.lerp(br.position.y, 0, dt * 7);
+    br.rotation.z = Player.roll;
+
+    const lCrippled = Player.parts.lwing < Player.maxPartHp * 0.22;
+    const rCrippled = Player.parts.rwing < Player.maxPartHp * 0.22;
+
+    if (Player.isFlying) {
+        const flapSpeed = sprinting ? 9.5 : 6.5;
+        const flap = Math.sin(t * flapSpeed) * 0.58;
+        dragonRefs.wingL.pivot.rotation.z = flap;
+        dragonRefs.wingL.outerPivot.rotation.z = flap * 0.55;
+        dragonRefs.wingR.pivot.rotation.z = -flap;
+        dragonRefs.wingR.outerPivot.rotation.z = -flap * 0.55;
+        br.rotation.x = THREE.MathUtils.lerp(br.rotation.x, THREE.MathUtils.clamp(-Player.vy * 0.04, -0.35, 0.35), dt * 6);
+    } else {
+        br.rotation.x = THREE.MathUtils.lerp(br.rotation.x, 0, dt * 6);
+        dragonRefs.wingL.pivot.rotation.z = THREE.MathUtils.lerp(dragonRefs.wingL.pivot.rotation.z, lCrippled ? -0.85 : 0.25, dt * 6);
+        dragonRefs.wingL.outerPivot.rotation.z = THREE.MathUtils.lerp(dragonRefs.wingL.outerPivot.rotation.z, -0.95, dt * 6);
+        dragonRefs.wingR.pivot.rotation.z = THREE.MathUtils.lerp(dragonRefs.wingR.pivot.rotation.z, rCrippled ? 0.85 : -0.25, dt * 6);
+        dragonRefs.wingR.outerPivot.rotation.z = THREE.MathUtils.lerp(dragonRefs.wingR.outerPivot.rotation.z, 0.95, dt * 6);
+    }
+
+    const strideSpeed = sprinting ? 14 : 9.5;
+    dragonRefs.legs.forEach((leg, idx) => {
+        if (Player.isFlying) {
+            leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, -0.55, dt * 6);
+        } else if (moveMag > 0.08) {
+            const phase = (idx === 0 || idx === 3) ? 0 : Math.PI;
+            leg.rotation.x = Math.sin(t * strideSpeed + phase) * 0.55 * moveMag;
+        } else {
+            leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, 0, dt * 8);
+        }
+    });
+
+    dragonRefs.tailSegments.forEach((seg, idx) => {
+        seg.rotation.y = Math.sin(t * 4.2 - idx * 0.65) * (0.14 + moveMag * 0.12);
+    });
+
+    const jawOpen = (Player.animAttackTimer > 0 || Player.animBreathTimer > 0) ? 0.62 : 0.04;
+    dragonRefs.jawPivot.rotation.x = THREE.MathUtils.lerp(dragonRefs.jawPivot.rotation.x, jawOpen, dt * 16);
+    dragonRefs.neckPivot.rotation.x = Player.animAttackTimer > 0 ? 0.28 : 0;
+}
+
+

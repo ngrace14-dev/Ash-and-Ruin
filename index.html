@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Scales of Ruin: Wyrm's Ascension</title>
+    <!-- Tailwind CSS for responsive HUD and Modals -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 for 3D World, Procedural Dragon & Combat -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js for procedural dragon roars, breath & medieval combat audio -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Medieval Fantasy + Clean UI Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --gold: #f59e0b;
+            --crimson: #dc2626;
+            --obsidian: rgba(12, 14, 20, 0.86);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090b10;
+            font-family: 'Inter', sans-serif;
+            color: #e5e7eb;
+            touch-action: none;
+        }
+        .font-cinzel {
+            font-family: 'Cinzel', serif;
+        }
+        #game-canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas#three-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Glassmorphic Dark Fantasy Panels */
+        .panel-dark {
+            background: linear-gradient(160deg, rgba(17, 20, 28, 0.90), rgba(9, 11, 16, 0.94));
+            border: 1px solid rgba(217, 119, 6, 0.32);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(8px);
+        }
+        /* Stylized Game Action Buttons */
+        .action-btn {
+            background: linear-gradient(180deg, rgba(38, 43, 58, 0.95) 0%, rgba(19, 22, 31, 0.98) 100%);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+            transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .action-btn:hover {
+            border-color: rgba(251, 191, 36, 0.85);
+            box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+            transform: translateY(-2px);
+        }
+        .action-btn:active, .action-btn.active-cast {
+            transform: translateY(1px) scale(0.96);
+            border-color: #fbbf24;
+        }
+        /* Floating Combat Text Animation */
+        @keyframes floatUpFade {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
+            25% { opacity: 1; transform: translate(-50%, -14px) scale(1.08); }
+            100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+        }
+        .floating-text {
+            position: fixed;
+            pointer-events: none;
+            z-index: 30;
+            font-weight: 700;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.95);
+            animation: floatUpFade 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Custom Scrollbar for logs & evolution panel */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 18, 25, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(217, 119, 6, 0.45); border-radius: 9999px; }
+
+        /* Pulse glow for available evolution */
+        @keyframes pulseGold {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+            50% { box-shadow: 0 0 16px 4px rgba(245, 158, 11, 0.45); }
+        }
+        .evo-ready {
+            animation: pulseGold 1.8s infinite;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D WORLD CONTAINER -->
+    <div id="game-canvas-container"></div>
+
+    <!-- FLOATING DAMAGE & XP LAYER -->
+    <div id="floating-text-layer" class="fixed inset-0 pointer-events-none z-20 overflow-hidden"></div>
+
+    <!-- BLOOD / LOW HP VIGNETTE -->
+    <div id="damage-vignette" class="fixed inset-0 pointer-events-none z-10 transition-opacity duration-300 opacity-0"
+         style="background: radial-gradient(circle, transparent 52%, rgba(185, 28, 28, 0.68) 100%);"></div>
+
+    <!-- ==================== HUD OVERLAY ==================== -->
+    <div id="hud-root" class="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-2 sm:p-3.5 hidden">
+
+        <!-- TOP ROW: Dragon Identity & Growth + Target Inspector + Minimap -->
+        <div class="flex flex-wrap items-start justify-between gap-2">
+
+            <!-- TOP-LEFT: Growth Stage & Hoard -->
+            <div class="panel-dark rounded-xl p-2.5 sm:p-3 pointer-events-auto w-64 sm:w-80">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span id="hud-stage-badge" class="text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40">Stage I: Wyrmling</span>
+                            <span id="hud-lineage-tag" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30">Infernal</span>
+                            <span id="hud-mythos-tag" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800/90 text-amber-200 border border-amber-500/25">Untamed Wild Beast</span>
+                        </div>
+                        <h1 class="font-cinzel text-sm sm:text-base font-bold text-amber-100 mt-0.5 tracking-wide">Vaelgor the Unbound</h1>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wider">Hoard</div>
+                        <div class="text-xs sm:text-sm font-bold text-amber-400 flex items-center justify-end gap-1">
+                            <span>🪙</span><span id="hud-hoard">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Growth Progress Bar (Path of Titans style) -->
+                <div class="mt-2">
+                    <div class="flex justify-between text-[10px] sm:text-[11px] text-slate-300 mb-0.5">
+                        <span>Growth Maturity</span>
+                        <span id="hud-growth-pct" class="font-bold text-amber-300">5.0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-900/90 rounded-full overflow-hidden border border-slate-700/70">
+                        <div id="hud-growth-bar" class="h-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-200 transition-all duration-300" style="width: 5%;"></div>
+                    </div>
+                </div>
+
+                <!-- Active Draconic Instinct (Quest) -->
+                <div class="mt-2 pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[11px]">
+                    <span class="text-amber-300/90 truncate pr-2" id="hud-quest-text">Instinct: Hunt prey or scavenge meat & Feast [E]</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 whitespace-nowrap" id="hud-evo-pts">1 Evo Pt</span>
+                </div>
+            </div>
+
+            <!-- TOP-CENTER: Target / Nearby Entity Inspector (Kenshi style) -->
+            <div id="target-panel" class="panel-dark rounded-xl px-3.5 py-2 pointer-events-none hidden sm:flex flex-col items-center min-w-[220px] max-w-xs opacity-0 transition-opacity duration-200">
+                <div class="flex items-center gap-2">
+                    <span id="target-faction-badge" class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-slate-200">KNIGHTS</span>
+                    <span id="target-name" class="font-cinzel text-xs sm:text-sm font-bold text-white">Silverlance Knight</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700 mt-1.5">
+                    <div id="target-hp-bar" class="h-full bg-red-500 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+                <div id="target-status" class="text-[10px] text-slate-300 mt-1">Patrolling • Threat: High</div>
+            </div>
+
+            <!-- TOP-RIGHT: Radar Minimap & Utility Buttons -->
+            <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+                <div class="panel-dark rounded-xl p-1.5 flex flex-col items-center">
+                    <canvas id="minimap-canvas" width="124" height="124" class="rounded-lg bg-slate-950 border border-slate-800 w-24 h-24 sm:w-32 sm:h-32"></canvas>
+                    <div id="hud-biome-label" class="text-[10px] font-semibold text-amber-200/90 mt-1 tracking-wide uppercase">Ashcrag Highlands</div>
+                </div>
+                <div class="flex gap-1.5">
+                    <button id="btn-open-factions" class="action-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold text-sky-300 flex items-center gap-1" title="Factions, Mythos & War Front (F)">
+                        <span>⚔️</span><span>Realm</span>
+                    </button>
+                    <button id="btn-open-evo" class="action-btn evo-ready rounded-lg px-2.5 py-1.5 text-xs font-semibold text-amber-300 flex items-center gap-1" title="Evolution & Mutations (M)">
+                        <span>🧬</span><span>Evolve</span>
+                    </button>
+                    <button id="btn-toggle-audio" class="action-btn rounded-lg px-2 py-1.5 text-xs text-slate-200" title="Toggle Sound">
+                        🔊
+                    </button>
+                    <button id="btn-open-help" class="action-btn rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-200" title="Field Guide & Controls">
+                        ?
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER STATUS BANNERS (Resting / Flight / Recovery Coma) -->
+        <div class="flex flex-col items-center justify-center pointer-events-none my-auto">
+            <div id="coma-banner" class="hidden panel-dark border-red-500/70 rounded-2xl px-6 py-4 text-center max-w-sm">
+                <div class="font-cinzel text-lg sm:text-xl font-black text-red-400 tracking-wider animate-pulse">RECOVERY COMA</div>
+                <p class="text-xs text-slate-300 mt-1">Knocked unconscious! Toughness hardened from trauma. Pray scavengers don't finish you before you wake...</p>
+                <div class="text-sm font-bold text-amber-300 mt-2">Waking in <span id="coma-timer">6.0</span>s</div>
+            </div>
+
+            <div id="rest-banner" class="hidden panel-dark border-emerald-500/50 rounded-xl px-4 py-2 text-center">
+                <div class="font-cinzel text-xs sm:text-sm font-bold text-emerald-300">🛌 RESTING & MENDING SCALES</div>
+                <div class="text-[11px] text-slate-300">Rapidly healing limb damage & stopping bleed • Mutations Unlocked [M]</div>
+            </div>
+        </div>
+
+        <!-- WORLD CHRONICLE / EVENT FEED (Above bottom-left panel on desktop) -->
+        <div id="event-log" class="hidden md:flex flex-col gap-1 max-w-xs mb-1.5 pointer-events-none text-[11px]"></div>
+
+        <!-- BOTTOM ROW: Kenshi Anatomy Panel + Survival/Actions + Mobile Touch Controls -->
+        <div class="flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-2">
+
+            <!-- BOTTOM-LEFT: Kenshi Locational Anatomy & Skills -->
+            <div class="panel-dark rounded-xl p-2.5 pointer-events-auto w-full lg:w-80">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="font-cinzel text-[11px] font-bold text-amber-200 tracking-wider uppercase">Draconic Anatomy</span>
+                    <span id="hud-bleed-tag" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600/30 text-red-300 border border-red-500/40 animate-pulse">🩸 BLEEDING</span>
+                </div>
+                <!-- 6 Locational Body Parts -->
+                <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] sm:text-[11px]">
+                    <div>
+                        <div class="flex justify-between"><span class="text-slate-300">Head / Jaws</span><span id="hp-txt-head" class="font-semibold">100</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar-head" class="h-full bg-emerald-500 transition-all" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between"><span class="text-slate-300">Core / Heart</span><span id="hp-txt-core" class="font-semibold">100</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar-core" class="h-full bg-emerald-500 transition-all" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between"><span class="text-slate-300">Left Wing</span><span id="hp-txt-lwing" class="font-semibold">100</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar-lwing" class="h-full bg-emerald-500 transition-all" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between"><span class="text-slate-300">Right Wing</span><span id="hp-txt-rwing" class="font-semibold">100</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar-rwing" class="h-full bg-emerald-500 transition-all" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between"><span class="text-slate-300">Foreclaws</span><span id="hp-txt-claws" class="font-semibold">100</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar-claws" class="h-full bg-emerald-500 transition-all" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between"><span class="text-slate-300">Tail</span><span id="hp-txt-tail" class="font-semibold">100</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar-tail" class="h-full bg-emerald-500 transition-all" style="width:100%"></div></div>
+                    </div>
+                </div>
+
+                <!-- Kenshi Skill-By-Struggle Counters -->
+                <div class="mt-2 pt-1.5 border-t border-slate-800 grid grid-cols-4 gap-1 text-center text-[10px]">
+                    <div class="bg-slate-900/80 rounded px-1 py-0.5" title="Trained by surviving hits & KO! Reduces incoming damage.">
+                        <div class="text-slate-400">Tough</div>
+                        <div id="sk-tough" class="font-bold text-amber-300">1</div>
+                    </div>
+                    <div class="bg-slate-900/80 rounded px-1 py-0.5" title="Trained by melee bites & tail sweeps. Boosts physical damage.">
+                        <div class="text-slate-400">Savage</div>
+                        <div id="sk-savage" class="font-bold text-red-300">1</div>
+                    </div>
+                    <div class="bg-slate-900/80 rounded px-1 py-0.5" title="Trained by breathing elemental magic. Boosts breath power.">
+                        <div class="text-slate-400">Arcana</div>
+                        <div id="sk-arcana" class="font-bold text-purple-300">1</div>
+                    </div>
+                    <div class="bg-slate-900/80 rounded px-1 py-0.5" title="Trained by sprinting & flying. Boosts speed & stamina.">
+                        <div class="text-slate-400">Wings</div>
+                        <div id="sk-wings" class="font-bold text-sky-300">1</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOTTOM-CENTER: Survival Needs (Hunger/Thirst/Stamina/Essence) & Combat Hotbar -->
+            <div class="panel-dark rounded-xl p-2.5 pointer-events-auto flex flex-col gap-2 mx-auto w-full lg:w-auto lg:min-w-[440px]">
+                <!-- Survival Meters -->
+                <div class="grid grid-cols-4 gap-2 text-[10px]">
+                    <div>
+                        <div class="flex justify-between text-amber-200"><span>⚡ Stam</span><span id="val-stam">100%</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden mt-0.5"><div id="bar-stam" class="h-full bg-amber-400" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-purple-200"><span>🔥 Essence</span><span id="val-mana">100%</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden mt-0.5"><div id="bar-mana" class="h-full bg-purple-500" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-rose-200"><span>🥩 Hunger</span><span id="val-hunger">85%</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden mt-0.5"><div id="bar-hunger" class="h-full bg-rose-500" style="width:85%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sky-200"><span>💧 Thirst</span><span id="val-thirst">90%</span></div>
+                        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden mt-0.5"><div id="bar-thirst" class="h-full bg-sky-400" style="width:90%"></div></div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons Row -->
+                <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                    <button id="act-bite" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">🦷</span>
+                        <span class="text-[10px] font-semibold text-slate-200 mt-1">Rend</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[1]</span>
+                    </button>
+                    <button id="act-breath" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none" id="icon-breath">🔥</span>
+                        <span class="text-[10px] font-semibold text-slate-200 mt-1">Breath</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[2]</span>
+                    </button>
+                    <button id="act-tail" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">🌪️</span>
+                        <span class="text-[10px] font-semibold text-slate-200 mt-1">Sweep</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[3]</span>
+                    </button>
+                    <button id="act-roar" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">🦁</span>
+                        <span class="text-[10px] font-semibold text-amber-300 mt-1">Roar</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[V]</span>
+                    </button>
+                    <button id="act-bind" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">👻</span>
+                        <span class="text-[10px] font-semibold text-purple-300 mt-1">Bind</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[B]</span>
+                    </button>
+                    <button id="act-fly" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">🦅</span>
+                        <span class="text-[10px] font-semibold text-sky-200 mt-1" id="lbl-fly">Leap</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[Space]</span>
+                    </button>
+                    <button id="act-interact" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">🥩</span>
+                        <span class="text-[10px] font-semibold text-amber-200 mt-1" id="lbl-interact">Feast</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[E]</span>
+                    </button>
+                    <button id="act-rest" class="action-btn rounded-lg py-2 px-1 flex flex-col items-center justify-center relative">
+                        <span class="text-base sm:text-lg leading-none">🛌</span>
+                        <span class="text-[10px] font-semibold text-emerald-200 mt-1">Rest</span>
+                        <span class="hidden sm:inline text-[9px] text-slate-400">[R]</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- MOBILE VIRTUAL JOYSTICK & ALTITUDE CONTROLS (Shown on touch / small screens) -->
+            <div id="mobile-controls" class="flex lg:hidden items-center justify-between px-2 pt-1 pointer-events-none">
+                <!-- Virtual Thumbstick -->
+                <div id="joystick-zone" class="w-24 h-24 rounded-full bg-slate-900/70 border-2 border-amber-500/40 relative flex items-center justify-center pointer-events-auto">
+                    <div id="joystick-knob" class="w-10 h-10 rounded-full bg-amber-500/70 border border-amber-200 shadow-lg transition-transform duration-75"></div>
+                </div>
+                <div class="text-[10px] text-slate-400 text-center px-2">Drag screen to orbit camera</div>
+                <!-- Sprint & Descend Buttons -->
+                <div class="flex flex-col gap-1.5 pointer-events-auto">
+                    <button id="btn-touch-sprint" class="action-btn rounded-lg px-3 py-2 text-xs font-bold text-amber-300">⚡ Sprint</button>
+                    <button id="btn-touch-down" class="action-btn rounded-lg px-3 py-2 text-xs font-bold text-sky-300">⬇️ Land</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== START / TITLE SCREEN MODAL ==================== -->
+    <div id="start-modal" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+        <div class="panel-dark rounded-2xl max-w-xl w-full p-6 sm:p-8 border border-amber-500/40 text-center relative overflow-hidden">
+            <div class="inline-block px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold tracking-widest uppercase mb-3">
+                Medieval Dragon Survival Sandbox
+            </div>
+            <h1 class="font-cinzel text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-amber-600 tracking-wide">
+                SCALES OF RUIN
+            </h1>
+            <p class="font-cinzel text-xs sm:text-sm text-amber-200/80 tracking-widest uppercase mt-1">Wyrm's Ascension</p>
+
+            <p class="text-xs sm:text-sm text-slate-300 mt-4 leading-relaxed">
+                You hatch as a vulnerable <strong class="text-amber-300">Wyrmling</strong> in a living war-torn realm where Silverlance Knights, Astral Battle-Mages, Ironfang Bandits, and Feral Wyverns clash on their own.
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left mt-5 text-xs">
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <div class="font-cinzel font-bold text-amber-300 mb-1">⚔️ Kenshi Anatomy</div>
+                    <p class="text-slate-400 text-[11px]">Crippled wings ground you. Surviving beatings & Recovery Comas tempers your <strong class="text-slate-200">Toughness</strong>.</p>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <div class="font-cinzel font-bold text-rose-300 mb-1">🥩 Scavenge & Grow</div>
+                    <p class="text-slate-400 text-[11px]">Stalk deer or feast on fallen knights after bandit skirmishes to grow across <strong class="text-slate-200">5 Dragon Stages</strong>.</p>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <div class="font-cinzel font-bold text-purple-300 mb-1">🧬 Rest & Evolve</div>
+                    <p class="text-slate-400 text-[11px]">Curl up at your Ashcrag Nest to mend limbs and mutate <strong class="text-slate-200">Fire, Lightning, or Voidfrost</strong> traits.</p>
+                </div>
+            </div>
+
+            <div class="mt-5 text-[11px] text-slate-400 bg-slate-900/60 rounded-lg py-2 px-3 border border-slate-800/80">
+                <strong class="text-amber-200">Controls:</strong> <span class="text-slate-200">WASD / Arrows</span> Move • <span class="text-slate-200">Drag Mouse</span> Orbit • <span class="text-slate-200">1-3</span> Attacks • <span class="text-slate-200">V</span> Roar • <span class="text-slate-200">Space / C</span> Fly / Land • <span class="text-slate-200">E</span> Feast/Drink • <span class="text-slate-200">R</span> Rest • <span class="text-slate-200">F</span> Realm
+            </div>
+
+            <button id="btn-start-game" class="mt-6 w-full sm:w-auto px-8 py-3.5 rounded-xl font-cinzel font-bold text-base text-slate-950 bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-amber-400 shadow-lg shadow-amber-500/25 transition transform hover:-translate-y-0.5">
+                🔥 Hatch Into The Realm
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== EVOLUTION & MUTATIONS MODAL ==================== -->
+    <div id="evo-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="panel-dark rounded-2xl max-w-2xl w-full p-5 sm:p-6 border border-amber-500/40 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h2 class="font-cinzel text-lg sm:text-xl font-bold text-amber-300">🧬 Draconic Evolution & Mutations</h2>
+                    <p id="evo-rest-note" class="text-xs text-slate-300 mt-0.5">Tip: Rest [R] on the ground to splice new adaptations into your scales.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-xs font-bold text-amber-300">
+                        Available: <span id="modal-evo-pts">1</span> Pts
+                    </span>
+                    <button id="btn-close-evo" class="action-btn rounded-lg px-2.5 py-1 text-sm font-bold text-slate-300">✕</button>
+                </div>
+            </div>
+
+            <!-- 1. Elemental Soul Lineage -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">1. Elemental Breath Lineage (Free Switch While Resting)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="evo-lineage-grid"></div>
+            </div>
+
+            <!-- 2. Hide & Wing Adaptations -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">2. Scale & Wing Morphology (1 Evo Pt to Unlock)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="evo-hide-grid"></div>
+            </div>
+
+            <!-- 3. Predatory Arsenal -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">3. Apex Weapons (1 Evo Pt to Unlock)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="evo-weapon-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== REALM, MYTHOS & FACTIONS MODAL ==================== -->
+    <div id="factions-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="panel-dark rounded-2xl max-w-2xl w-full p-5 sm:p-6 border border-sky-500/40 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h2 class="font-cinzel text-lg sm:text-xl font-bold text-amber-300">⚔️ Realm Geopolitics & Draconic Mythos</h2>
+                    <p class="text-xs text-slate-300 mt-0.5">Mythos Title: <strong id="fac-mythos-title" class="text-amber-200">Untamed Wild Beast</strong></p>
+                </div>
+                <button id="btn-close-factions" class="action-btn rounded-lg px-2.5 py-1 text-sm font-bold text-slate-300">✕</button>
+            </div>
+
+            <!-- Dual-Axis Mythos Bars -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                <div class="bg-slate-900/80 border border-amber-500/30 rounded-xl p-3">
+                    <div class="flex justify-between text-xs font-semibold text-amber-200 mb-1">
+                        <span>✨ Reverence (Guardian)</span>
+                        <span id="fac-rev-val">0/100</span>
+                    </div>
+                    <div class="h-2 bg-slate-950 rounded-full overflow-hidden">
+                        <div id="fac-rev-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300" style="width:0%"></div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 border border-red-500/30 rounded-xl p-3">
+                    <div class="flex justify-between text-xs font-semibold text-red-300 mb-1">
+                        <span>💀 Dread (Tyrant / Calamity)</span>
+                        <span id="fac-dread-val">0/100</span>
+                    </div>
+                    <div class="h-2 bg-slate-950 rounded-full overflow-hidden">
+                        <div id="fac-dread-bar" class="h-full bg-gradient-to-r from-red-600 to-orange-400" style="width:0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live War Status -->
+            <div id="fac-war-status" class="mt-3 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200">
+                ⚔️ War Phase: MUSTER
+            </div>
+
+            <!-- 7 Faction Standings -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">Faction Standings (Witnessed Deeds Shift Opinion)</h3>
+                <div id="fac-standings-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+
+            <!-- Spirit-Binder Shade Host -->
+            <div class="mt-4 pt-3 border-t border-slate-800">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                        <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-purple-200">👻 Spirit-Binder Shade Host</h3>
+                        <p id="shade-aura-desc" class="text-[10px] text-slate-400">Black & Emerald • +10% Movement Speed</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="shade-alignment-badge" class="text-[10px] font-bold px-2 py-0.5 rounded border bg-emerald-600/25 text-emerald-300 border-emerald-500/50">Wraith-Stalker (0/5)</span>
+                        <div id="shade-cmd-bar" class="flex gap-1"></div>
+                    </div>
+                </div>
+                <div id="shade-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+
+            <!-- Divine Resonance (Stage IV+ Blessings & Demonic Pacts) -->
+            <div class="mt-4 pt-3 border-t border-slate-800">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">✨ Divine Resonance (Stage IV+ Blessings & Demonic Pacts)</h3>
+                <div id="resonance-panel"></div>
+            </div>
+
+            <!-- Sovereign Catalyst & Calamity Herding -->
+            <div class="mt-4 pt-3 border-t border-slate-800">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-red-300 mb-2">👑 Sovereign Catalyst & Calamity Herding (Evil Ascension)</h3>
+                <div id="sovereign-panel"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== FIELD GUIDE / CONTROLS MODAL ==================== -->
+    <div id="help-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="panel-dark rounded-2xl max-w-lg w-full p-5 sm:p-6 border border-amber-500/40">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h2 class="font-cinzel text-lg font-bold text-amber-300">📜 Survivor's Codex</h2>
+                <button id="btn-close-help" class="action-btn rounded-lg px-2.5 py-1 text-sm font-bold">✕</button>
+            </div>
+            <div class="space-y-3 text-xs text-slate-300 mt-4 leading-relaxed">
+                <p><strong class="text-amber-300">Early Survival (Kenshi Rule #1):</strong> As a Stage I Wyrmling, Silverlance Knights and Astral Mages can cripple your limbs in seconds! Hunt <em>Woodland Stags</em> around Mirror Lake or scavenge bodies where <em>Ironfang Bandits</em> clash with Knights at the Crossroads.</p>
+                <p><strong class="text-sky-300">True Flight & Wing Health:</strong> At <strong>20% Growth (Stage II: Drake)</strong>, your wings grow strong enough for sustained flight (<kbd class="px-1.5 py-0.5 bg-slate-800 rounded">Space</kbd> to ascend, <kbd class="px-1.5 py-0.5 bg-slate-800 rounded">C</kbd> to descend/land). Watch out for Crossbowmen—if either wing drops below 25% HP, you will crash to earth!</p>
+                <p><strong class="text-emerald-300">Resting & The Hoard:</strong> Press <kbd class="px-1.5 py-0.5 bg-slate-800 rounded">R</kbd> anywhere safe to curl up, stop bleeding, heal limb HP, and equip Mutations (<kbd class="px-1.5 py-0.5 bg-slate-800 rounded">M</kbd>). Resting near your <strong>Ashcrag Nest (NW)</strong> heals 2.5x faster!</p>
+                <p><strong class="text-purple-300">Minimap Key:</strong> <span class="text-amber-400">★ Nest</span> • <span class="text-emerald-400">● Prey</span> • <span class="text-orange-400">● Bandits</span> • <span class="text-slate-200">● Knights</span> • <span class="text-purple-400">● Mages</span> • <span class="text-red-500">▲ Rival Wyverns</span> • <span class="text-rose-300">× Carcass</span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== DEATH / REBIRTH MODAL ==================== -->
+    <div id="death-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="panel-dark rounded-2xl max-w-md w-full p-6 border border-red-500/50 text-center">
+            <h2 class="font-cinzel text-2xl font-black text-red-400">YOUR FLAME WAS EXTINGUISHED</h2>
+            <p id="death-reason" class="text-xs sm:text-sm text-slate-300 mt-2">Fatal core trauma bled out on the battlefield.</p>
+            <div class="bg-slate-900/90 rounded-xl p-3 mt-4 text-xs text-slate-300 space-y-1">
+                <div>Peak Maturity Reached: <strong id="death-growth" class="text-amber-300">12%</strong></div>
+                <div>Hoard Plundered: <strong id="death-hoard" class="text-amber-400">0 Gold</strong></div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2.5 mt-5">
+                <button id="btn-death-succession" class="hidden flex-1 py-2.5 px-4 rounded-xl font-cinzel font-bold text-xs text-white bg-gradient-to-r from-red-600 to-purple-700 hover:from-red-500 hover:to-purple-600">
+                    🩸 Reborn as Next-Gen Bloodline
+                </button>
+                <button id="btn-rebirth-keep" class="flex-1 py-2.5 px-4 rounded-xl font-cinzel font-bold text-xs text-slate-950 bg-amber-400 hover:bg-amber-300">
+                    🔥 Awaken at Nest (Keep Skills & 85% Growth)
+                </button>
+                <button id="btn-rebirth-fresh" class="py-2.5 px-4 rounded-xl font-cinzel font-bold text-xs text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-600">
+                    New Hatchling
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SUCCESSION DUEL VICTORY MODAL ==================== -->
+    <div id="succession-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="panel-dark rounded-2xl max-w-lg w-full p-6 border border-amber-500/60 text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-bold uppercase tracking-wider mb-2">
+                Cycle of Succession
+            </div>
+            <h2 class="font-cinzel text-2xl font-black text-amber-300">THE SUCCESSOR HAS FALLEN</h2>
+            <p id="succ-name" class="font-cinzel text-sm font-bold text-white mt-1">Successor</p>
+            <p id="succ-stats" class="text-xs text-amber-200/90 mt-1">Stage 5 • 0 Slayer Pts</p>
+            <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+                Your creation proved their mettle and fell beneath your claws. Will you devour their forged heart to shatter your mortal limit, or pass your flame into a Next-Generation bloodline?
+            </p>
+            <div class="flex flex-col sm:flex-row gap-2.5 mt-5">
+                <button id="btn-devour-successor" class="flex-1 py-3 px-4 rounded-xl font-cinzel font-bold text-xs text-slate-950 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400">
+                    🔥 Devour Heart (Limit-Break Titan + Harpoon Resist)
+                </button>
+                <button id="btn-cycle-successor" class="flex-1 py-3 px-4 rounded-xl font-cinzel font-bold text-xs text-purple-100 bg-purple-900/70 hover:bg-purple-800 border border-purple-500/50">
+                    🐉 Eternal Cycle (Next-Gen Hatchling +50% Skills)
+                </button>
+            </div>
+        </div>
+    </div>
+
+        <script defer src='js/constants.js'></script>
+    <script defer src='js/state.js'></script>
+    <script defer src='js/audio.js'></script>
+    <script defer src='js/world.js'></script>
+    <script defer src='js/dragon.js'></script>
+    <script defer src='js/factions.js'></script>
+    <script defer src='js/shade.js'></script>
+    <script defer src='js/sovereign.js'></script>
+    <script defer src='js/resonance.js'></script>
+    <script defer src='js/warDirector.js'></script>
+    <script defer src='js/combat.js'></script>
+    <script defer src='js/ui.js'></script>
+    <script defer src='js/main.js'></script>
+</body>
+</html>

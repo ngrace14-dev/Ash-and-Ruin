@@ -1,0 +1,541 @@
+/* ============================================================================
+ * SCALES OF RUIN: HUD, MINIMAP, EVOLUTION & FACTIONS/WAR DRAWER
+ * ============================================================================ */
+
+function logEvent(msg, colorClass = 'text-slate-200') {
+    const feed = document.getElementById('event-log');
+    if (!feed) return;
+    const item = document.createElement('div');
+    item.className = `panel-dark rounded-lg px-2.5 py-1 ${colorClass} transition-opacity duration-500`;
+    item.textContent = msg;
+    feed.appendChild(item);
+    while (feed.children.length > 5) {
+        feed.removeChild(feed.firstChild);
+    }
+    setTimeout(() => {
+        item.style.opacity = '0';
+        setTimeout(() => item.remove(), 550);
+    }, 7000);
+}
+
+function spawnFloatingText(wx, wy, wz, text, color = '#ffffff') {
+    const vec = new THREE.Vector3(wx, wy, wz);
+    vec.project(camera);
+    if (vec.z > 1) return;
+    const sx = (vec.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-vec.y * 0.5 + 0.5) * window.innerHeight;
+
+    const el = document.createElement('div');
+    el.className = 'floating-text text-xs sm:text-sm';
+    el.style.left = `${sx}px`;
+    el.style.top = `${sy}px`;
+    el.style.color = color;
+    el.textContent = text;
+    document.getElementById('floating-text-layer').appendChild(el);
+    setTimeout(() => el.remove(), 1150);
+}
+
+function updateHUD() {
+    document.getElementById('hud-stage-badge').textContent = STAGES[Player.stageIdx].name;
+    const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+    document.getElementById('hud-lineage-tag').textContent = lin.name.split(' ')[0];
+    document.getElementById('icon-breath').textContent = lin.icon;
+
+    const mythEl = document.getElementById('hud-mythos-tag');
+    if (mythEl) mythEl.textContent = Player.generation > 1 ? `${getMythosTitle()} • Gen ${Player.generation}` : getMythosTitle();
+
+    const pct = (Player.growth * 100).toFixed(1) + '%';
+    document.getElementById('hud-growth-pct').textContent = Player.growthCap > 1.0 ? `${pct} / ${Math.round(Player.growthCap * 100)}%` : pct;
+    document.getElementById('hud-growth-bar').style.width = `${Math.min(100, (Player.growth / Player.growthCap) * 100)}%`;
+    document.getElementById('hud-hoard').textContent = Player.hoard;
+
+    const q = Player.quests[Player.questIndex];
+    document.getElementById('hud-quest-text').textContent = q ? q.text : 'Apex Sovereign of the Realm!';
+    document.getElementById('hud-evo-pts').textContent = `${Player.evoPoints} Evo Pt`;
+
+    const btnEvo = document.getElementById('btn-open-evo');
+    if (Player.evoPoints > 0) btnEvo.classList.add('evo-ready');
+    else btnEvo.classList.remove('evo-ready');
+
+    const partsList = ['head', 'core', 'lwing', 'rwing', 'claws', 'tail'];
+    partsList.forEach(p => {
+        const val = Math.round(Player.parts[p]);
+        const ratio = Math.max(0, Math.min(100, (Player.parts[p] / Player.maxPartHp) * 100));
+        document.getElementById(`hp-txt-${p}`).textContent = val;
+        const bar = document.getElementById(`hp-bar-${p}`);
+        bar.style.width = `${ratio}%`;
+        bar.className = `h-full transition-all ${ratio < 25 ? 'bg-red-500' : ratio < 60 ? 'bg-amber-400' : 'bg-emerald-500'}`;
+    });
+
+    const bleedTag = document.getElementById('hud-bleed-tag');
+    if (Player.bleedRate > 0.05) bleedTag.classList.remove('hidden');
+    else bleedTag.classList.add('hidden');
+
+    document.getElementById('sk-tough').textContent = Player.skills.toughness.toFixed(1);
+    document.getElementById('sk-savage').textContent = Player.skills.savagery.toFixed(1);
+    document.getElementById('sk-arcana').textContent = Player.skills.arcana.toFixed(1);
+    document.getElementById('sk-wings').textContent = Player.skills.wings.toFixed(1);
+
+    const setMeter = (id, v) => {
+        const cl = Math.max(0, Math.min(100, Math.round(v)));
+        document.getElementById(`val-${id}`).textContent = `${cl}%`;
+        document.getElementById(`bar-${id}`).style.width = `${cl}%`;
+    };
+    setMeter('stam', Player.stamina);
+    setMeter('mana', Player.mana);
+    setMeter('hunger', Player.hunger);
+    setMeter('thirst', Player.thirst);
+
+    document.getElementById('lbl-fly').textContent = Player.isFlying ? 'Flap' : (STAGES[Player.stageIdx].canTrueFly ? 'Fly' : 'Leap');
+    const nearLake = Math.hypot(Player.x, Player.z - 12) < 48 && Player.y < WATER_LEVEL + 2.5;
+    document.getElementById('lbl-interact').textContent = nearLake && (!nearestInspectedTarget || !nearestInspectedTarget.isCarcass) ? 'Drink' : 'Feast';
+
+    const comaBanner = document.getElementById('coma-banner');
+    if (Player.isComa) {
+        comaBanner.classList.remove('hidden');
+        document.getElementById('coma-timer').textContent = Math.max(0, Player.comaTimer).toFixed(1);
+    } else {
+        comaBanner.classList.add('hidden');
+    }
+
+    const restBanner = document.getElementById('rest-banner');
+    if (Player.isResting) restBanner.classList.remove('hidden');
+    else restBanner.classList.add('hidden');
+
+    const tPanel = document.getElementById('target-panel');
+    if (nearestInspectedTarget) {
+        tPanel.style.opacity = '1';
+        if (nearestInspectedTarget.isCarcass) {
+            const c = nearestInspectedTarget.carcass;
+            document.getElementById('target-faction-badge').textContent = 'CARCASS';
+            document.getElementById('target-name').textContent = c.name;
+            document.getElementById('target-hp-bar').style.width = '100%';
+            document.getElementById('target-status').textContent = `Press [E] to Feast (+${c.meat} Meat${c.gold ? `, +${c.gold} Gold` : ''})`;
+        } else {
+            const e = nearestInspectedTarget.entity;
+            document.getElementById('target-faction-badge').textContent = FACTIONS[e.faction]?.short || e.faction;
+            document.getElementById('target-name').textContent = e.name;
+            document.getElementById('target-hp-bar').style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
+            document.getElementById('target-status').textContent = `${e.stateLabel} • HP ${Math.ceil(e.hp)}/${e.maxHp}`;
+        }
+    } else {
+        tPanel.style.opacity = '0';
+    }
+
+    renderMinimap();
+}
+
+function renderMinimap() {
+    const canvas = document.getElementById('minimap-canvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.fillStyle = '#0b101b';
+    ctx.fillRect(0, 0, w, h);
+
+    const scale = 0.24; // 720x720 valley radar scale
+    const toMapX = (wx) => w / 2 + (wx - Player.x) * scale;
+    const toMapY = (wz) => h / 2 + (wz - Player.z) * scale;
+
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.35)';
+    ctx.beginPath();
+    ctx.arc(toMapX(0), toMapY(12), 48 * scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    let currentBiome = 'Heartland Valley';
+    LANDMARKS.forEach(lm => {
+        const mx = toMapX(lm.x), my = toMapY(lm.z);
+        if (Math.hypot(Player.x - lm.x, Player.z - lm.z) < lm.radius + 12) {
+            currentBiome = lm.name;
+        }
+        ctx.strokeStyle = lm.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 4, 0, Math.PI * 2);
+        ctx.stroke();
+    });
+    document.getElementById('hud-biome-label').textContent = currentBiome;
+
+    // Pulse Gold Ring on Active Village Raid!
+    if (WorldState.activeRaid) {
+        const lm = LANDMARKS.find(l => l.id === WorldState.activeRaid.settlementId);
+        if (lm) {
+            const pulse = 5 + Math.sin(performance.now() * 0.01) * 3;
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(toMapX(lm.x), toMapY(lm.z), pulse, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+
+    ctx.fillStyle = '#fda4af';
+    carcasses.forEach(c => {
+        const mx = toMapX(c.x), my = toMapY(c.z);
+        if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+    });
+
+    const shadeStyle = getShadeStyle();
+    ctx.fillStyle = shadeStyle.cssColor;
+    soulEchoes.forEach(echo => {
+        const mx = toMapX(echo.x), my = toMapY(echo.z);
+        if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) {
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    });
+
+    shades.forEach(s => {
+        const mx = toMapX(s.x), my = toMapY(s.z);
+        if (mx > 3 && mx < w - 3 && my > 3 && my < h - 3) {
+            ctx.fillStyle = shadeStyle.cssColor;
+            ctx.fillRect(mx - 2, my - 2, 4, 4);
+        }
+    });
+
+    entities.forEach(e => {
+        const mx = toMapX(e.x), my = toMapY(e.z);
+        if (mx < 3 || mx > w - 3 || my < 3 || my > h - 3) return;
+        if (e.isSovereign) {
+            ctx.fillStyle = Player.sovereign.independent ? '#ef4444' : '#facc15';
+            ctx.beginPath();
+            ctx.arc(mx, my, 4.0, 0, Math.PI * 2);
+            ctx.fill();
+            return;
+        }
+        ctx.fillStyle = e.herdedToSovereign ? '#dc2626' : (FACTIONS[e.faction]?.color || '#a3e635');
+        ctx.beginPath();
+        ctx.arc(mx, my, e.isBoss ? 3.5 : 2.1, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-Player.yaw + Math.PI);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(4, 4);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+function renderEvolutionModal() {
+    document.getElementById('modal-evo-pts').textContent = Player.evoPoints;
+    const nearNest = Math.hypot(Player.x + 175, Player.z + 175) < 34;
+    const canMutate = Player.isResting || nearNest;
+    const note = document.getElementById('evo-rest-note');
+    note.textContent = canMutate
+        ? '✅ Resting / At Ashcrag Nest: You may splice and equip mutations freely!'
+        : '⚠️ You must Rest [R] on the ground (or return to Ashcrag Nest) to change mutations!';
+    note.className = `text-xs mt-0.5 ${canMutate ? 'text-emerald-300' : 'text-amber-300'}`;
+
+    const linGrid = document.getElementById('evo-lineage-grid');
+    linGrid.innerHTML = '';
+    MUTATIONS.lineages.forEach(lin => {
+        const active = Player.lineage === lin.id;
+        const card = document.createElement('button');
+        card.className = `text-left rounded-xl p-3 border transition ${active ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-900/80 border-slate-700 hover:border-amber-500/50'}`;
+        card.innerHTML = `
+            <div class="flex items-center justify-between">
+                <span class="font-cinzel font-bold text-xs text-white">${lin.icon} ${lin.name}</span>
+                ${active ? '<span class="text-[10px] font-bold text-amber-300">ACTIVE</span>' : ''}
+            </div>
+            <p class="text-[11px] text-slate-300 mt-1">${lin.desc}</p>
+        `;
+        card.onclick = () => {
+            if (!canMutate) return;
+            Player.lineage = lin.id;
+            applyDragonAppearance();
+            SoundFX.playMilestone();
+            renderEvolutionModal();
+        };
+        linGrid.appendChild(card);
+    });
+
+    function populateSlotGrid(containerId, items, unlockedArr, equippedKey) {
+        const grid = document.getElementById(containerId);
+        grid.innerHTML = '';
+        items.forEach(item => {
+            const isUnlocked = unlockedArr.includes(item.id);
+            const isEquipped = Player[equippedKey] === item.id;
+            const card = document.createElement('button');
+            card.className = `text-left rounded-xl p-3 border transition ${isEquipped ? 'bg-emerald-500/20 border-emerald-400' : isUnlocked ? 'bg-slate-900/90 border-amber-500/40' : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'}`;
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-1">
+                    <span class="font-cinzel font-bold text-xs text-amber-100">${item.name}</span>
+                    <span class="text-[10px] font-bold ${isEquipped ? 'text-emerald-300' : isUnlocked ? 'text-amber-300' : 'text-slate-400'}">
+                        ${isEquipped ? 'EQUIPPED' : isUnlocked ? 'EQUIP' : '1 PT'}
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-300 mt-1">${item.desc}</p>
+            `;
+            card.onclick = () => {
+                if (!canMutate) return;
+                if (!isUnlocked) {
+                    if (Player.evoPoints <= 0) {
+                        logEvent('⚠️ Not enough Evolution Points! Grow or fulfill Instincts.', 'text-amber-300');
+                        return;
+                    }
+                    Player.evoPoints -= 1;
+                    unlockedArr.push(item.id);
+                }
+                Player[equippedKey] = item.id;
+                applyDragonAppearance();
+                SoundFX.playMilestone();
+                renderEvolutionModal();
+            };
+            grid.appendChild(card);
+        });
+    }
+
+    populateSlotGrid('evo-hide-grid', MUTATIONS.hides, Player.unlockedHides, 'equippedHide');
+    populateSlotGrid('evo-weapon-grid', MUTATIONS.weapons, Player.unlockedWeapons, 'equippedWeapon');
+}
+
+function renderFactionsModal() {
+    document.getElementById('fac-mythos-title').textContent = getMythosTitle();
+    document.getElementById('fac-rev-val').textContent = `${Math.round(Player.mythos.reverence)}/100`;
+    document.getElementById('fac-rev-bar').style.width = `${Player.mythos.reverence}%`;
+    document.getElementById('fac-dread-val').textContent = `${Math.round(Player.mythos.dread)}/100`;
+    document.getElementById('fac-dread-bar').style.width = `${Player.mythos.dread}%`;
+
+    const warStatus = WorldState.coalitionActive
+        ? '📯 MORTAL COALITION CEASEFIRE (Targeting YOU!)'
+        : `⚔️ War Phase: ${WorldState.warPhase} (${WorldState.nodes[WorldState.warTargetNode]?.name}) • Silverlance Might ${WorldState.kingdoms.SILVERLANCE.might} vs Vaelgard Might ${WorldState.kingdoms.VAELGARD.might}`;
+    document.getElementById('fac-war-status').textContent = warStatus;
+
+    const list = document.getElementById('fac-standings-list');
+    list.innerHTML = '';
+    Object.keys(Player.standings).forEach(fid => {
+        const score = Player.standings[fid];
+        const tier = getStandingTier(fid);
+        const fInfo = FACTIONS[fid];
+        const row = document.createElement('div');
+        row.className = 'bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2';
+        row.innerHTML = `
+            <div>
+                <div class="font-cinzel font-bold text-xs" style="color:${fInfo.color}">${fInfo.name}</div>
+                <div class="text-[10px] text-slate-400">Standing: <strong class="text-slate-200">${score > 0 ? '+' : ''}${score}</strong></div>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${tier.badgeClass}">${tier.title}</span>
+        `;
+        list.appendChild(row);
+    });
+
+    renderShadeRoster();
+    renderResonancePanel();
+    renderSovereignPanel();
+}
+
+function renderResonancePanel() {
+    const container = document.getElementById('resonance-panel');
+    if (!container) return;
+
+    const st = getResonanceState();
+    const modeLabel = st.isPact
+        ? '<span class="text-purple-300 font-bold">🩸 Demonic Pact Mode (Dread ≥ 60)</span>'
+        : '<span class="text-amber-300 font-bold">✨ Sacred Blessing Mode</span>';
+
+    let html = `
+        <div class="text-[11px] text-slate-300 mb-2">
+            ${modeLabel} • ${st.canPerform
+                ? `✅ Channeling at <strong>${st.shrine.name}</strong> (Cost: 25 Essence, 20 Stam)`
+                : `🔒 Requires <strong>Stage IV+</strong>, <strong>Rest [R]</strong> near a Village Shrine, and <strong>Freefolk ≥ +60</strong> or <strong>Dread ≥ 60</strong>.`}
+        </div>
+    `;
+
+    if (Player.divineBlessings.length > 0) {
+        html += '<div class="flex flex-wrap gap-1.5 mb-2">';
+        Player.divineBlessings.forEach(b => {
+            html += `<span class="text-[10px] px-2 py-0.5 rounded border ${b.isPact ? 'bg-purple-600/25 border-purple-500/50 text-purple-200' : 'bg-amber-500/20 border-amber-400/50 text-amber-200'}">${b.name}</span>`;
+        });
+        html += '</div>';
+    }
+
+    const candidates = getResonanceCandidates();
+    html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">';
+    candidates.forEach(c => {
+        const tier = getBlessingTierForNPC(c);
+        const tierLabel = tier === 'BLOOD_BONDED' ? 'Blood-Bonded Heir' : (tier === 'ESSENCE_TOUCHED' ? 'Shrine Custodian' : 'Dragon-Knight Retinue');
+        html += `
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-2">
+                <div>
+                    <div class="font-cinzel font-bold text-xs text-slate-100">${c.name}</div>
+                    <div class="text-[10px] text-slate-400">${tierLabel}</div>
+                </div>
+                <button class="action-btn rounded px-2 py-1 text-[10px] font-bold ${st.isPact ? 'text-purple-300' : 'text-amber-300'} ${st.canPerform ? '' : 'opacity-40'}" onclick="performDivineResonance(${c.id})">
+                    ${st.isPact ? 'Pact' : 'Bless'}
+                </button>
+            </div>
+        `;
+    });
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+function renderSovereignPanel() {
+    const container = document.getElementById('sovereign-panel');
+    if (!container) return;
+
+    if (!Player.sovereign.bonded) {
+        const eligible = Player.stageIdx >= 3 && Player.mythos.dread >= 50;
+        const candidates = getSovereignCandidates();
+        let html = `
+            <div class="text-[11px] text-slate-300 mb-2">
+                ${eligible
+                    ? '🔥 Ready: Brand a living hero with your draconic heart (30 Essence, 25 Stam) to forge an autonomous Sovereign.'
+                    : `🔒 Requires <strong>Stage IV+ (Elder Drake)</strong> & <strong>Dread ≥ 50</strong> (Current: ${STAGES[Player.stageIdx].name}, Dread ${Math.round(Player.mythos.dread)}).`}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        `;
+        candidates.forEach(c => {
+            html += `
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="font-cinzel font-bold text-xs text-amber-100">${c.name}</div>
+                        <div class="text-[10px] text-slate-400">${FACTIONS[c.faction]?.short || c.faction} • HP ${Math.ceil(c.hp)}</div>
+                    </div>
+                    <button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-red-300 ${eligible ? '' : 'opacity-40'}" onclick="forgeSovereign(${c.id})">Forge</button>
+                </div>
+            `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+        return;
+    }
+
+    const sov = getSovereignEntity();
+    const gear = SOVEREIGN_GEAR_TIERS[Player.sovereign.gearTier];
+    const idleNotice = Player.sovereign.idleTimer > 20 && !Player.sovereign.independent
+        ? '<span class="text-orange-300 font-bold"> • Idle: Herd a monster!</span>'
+        : '';
+
+    let html = `
+        <div class="bg-slate-900/90 border ${Player.sovereign.independent ? 'border-red-500/70' : 'border-amber-500/40'} rounded-xl p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <div class="font-cinzel font-bold text-xs ${Player.sovereign.independent ? 'text-red-400' : 'text-amber-300'}">${Player.sovereign.name}</div>
+                    <div class="text-[10px] text-slate-300">Stage ${Player.sovereign.stage}/5 (${gear.name}) • Slayer Pts: ${Player.sovereign.slayerPoints} • Pawns: ${Player.sovereign.pawnIds.length}/3${idleNotice}</div>
+                </div>
+                <div class="flex gap-1.5">
+                    ${!Player.sovereign.independent ? '<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-sky-300" onclick="bindPawnToSovereign()">+ Bind Pawn (15⚡)</button>' : ''}
+                    ${!Player.sovereign.independent ? '<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-red-300" onclick="summonAndHerdCalamity()">👹 Lure Wyvern (15🔥)</button>' : ''}
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-2 text-[10px]">
+                <div>
+                    <div class="flex justify-between text-amber-200"><span>Growth XP</span><span>${Player.sovereign.xp}/100</span></div>
+                    <div class="h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5"><div class="h-full bg-amber-400" style="width:${Math.min(100, Player.sovereign.xp)}%"></div></div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-red-300"><span>Creator's Loathing</span><span>${Player.sovereign.loathing}/100</span></div>
+                    <div class="h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5"><div class="h-full bg-red-500" style="width:${Player.sovereign.loathing}%"></div></div>
+                </div>
+            </div>
+            ${sov ? `<div class="text-[10px] text-slate-400 mt-1.5">Status: ${sov.stateLabel} • HP ${Math.ceil(sov.hp)}/${sov.maxHp} • DMG ${sov.dmg}</div>` : ''}
+        </div>
+    `;
+
+    if (!Player.sovereign.independent) {
+        const herdables = getHerdableMonsters();
+        html += '<div class="mt-2"><div class="text-[10px] font-bold uppercase tracking-wider text-red-300 mb-1">Herd Calamity Into Sovereign\'s Path (+15 Loathing):</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">';
+        if (herdables.length === 0) {
+            html += '<div class="text-[10px] text-slate-400 italic">No nearby monsters—use "Lure Wyvern" above!</div>';
+        } else {
+            herdables.forEach(m => {
+                const dist = sov ? Math.round(Math.hypot(m.x - sov.x, m.z - sov.z)) : '?';
+                html += `
+                    <div class="bg-slate-900/75 border border-slate-800 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2">
+                        <span class="text-[10px] text-slate-200 truncate">${m.name} (${dist}m away)</span>
+                        <button class="action-btn rounded px-2 py-0.5 text-[10px] font-bold text-red-300" onclick="herdMonsterToSovereign(${m.id})">Herd</button>
+                    </div>
+                `;
+            });
+        }
+        html += '</div></div>';
+    }
+    container.innerHTML = html;
+}
+
+function renderShadeRoster() {
+    const style = getShadeStyle();
+    const badge = document.getElementById('shade-alignment-badge');
+    const auraEl = document.getElementById('shade-aura-desc');
+    const listEl = document.getElementById('shade-list');
+    const cmdBar = document.getElementById('shade-cmd-bar');
+    if (!badge || !listEl || !cmdBar) return;
+
+    badge.textContent = `${style.title} (${shades.length}/${Player.maxShades})`;
+    badge.className = `text-[10px] font-bold px-2 py-0.5 rounded border ${style.badgeClass}`;
+    auraEl.textContent = style.auraDesc;
+
+    cmdBar.innerHTML = '';
+    ['FOLLOW', 'ATTACK', 'DEFEND'].forEach(cmd => {
+        const btn = document.createElement('button');
+        const active = Player.shadeCommand === cmd;
+        btn.className = `px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${active ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'}`;
+        btn.textContent = cmd;
+        btn.onclick = () => {
+            setShadeCommand(cmd);
+            renderShadeRoster();
+        };
+        cmdBar.appendChild(btn);
+    });
+
+    listEl.innerHTML = '';
+    if (shades.length === 0) {
+        listEl.innerHTML = '<div class="text-[11px] text-slate-400 italic col-span-2">No Shades bound. Slay a beast or wyvern and press [B] near its glowing Soul Echo.</div>';
+        return;
+    }
+
+    shades.forEach((s, idx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-900/85 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2';
+        card.innerHTML = `
+            <div>
+                <div class="font-cinzel font-bold text-xs" style="color:${style.cssColor}">${s.name}</div>
+                <div class="text-[10px] text-slate-400">${s.stateLabel} • HP ${Math.ceil(s.hp)}/${s.maxHp} • DMG ${s.dmg}</div>
+            </div>
+            <button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-red-300" data-release="${idx}">Release</button>
+        `;
+        card.querySelector('button').onclick = () => {
+            releaseShade(idx);
+            renderShadeRoster();
+        };
+        listEl.appendChild(card);
+    });
+}
+
+function toggleEvoModal() {
+    const modal = document.getElementById('evo-modal');
+    if (modal.classList.contains('hidden')) {
+        renderEvolutionModal();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function toggleFactionsModal() {
+    const modal = document.getElementById('factions-modal');
+    if (!modal) return;
+    if (modal.classList.contains('hidden')) {
+        renderFactionsModal();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+
+

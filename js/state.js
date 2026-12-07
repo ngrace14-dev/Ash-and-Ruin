@@ -1,0 +1,180 @@
+/* ============================================================================
+ * SCALES OF RUIN: PLAYER, WORLD WAR & SCENE STATE
+ * ============================================================================ */
+
+let gameStarted = false;
+
+const Player = {
+    x: -168,
+    y: 15,
+    z: -168,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw: Math.PI * 0.25,
+    pitch: 0,
+    roll: 0,
+
+    growth: 0.05,
+    growthCap: 1.00,
+    generation: 1,
+    successorWins: 0,
+    harpoonResist: 0,
+    stageIdx: 0,
+    hoard: 0,
+    evoPoints: 1,
+    tetherCount: 0,
+    swornFlock: [],
+    divineBlessings: [],
+    swornRetinue: [],
+
+    // Dual-Axis Mythos & 7-Faction Standing (-100 to +100)
+    mythos: {
+        reverence: 0,
+        dread: 0
+    },
+    standings: {
+        SILVERLANCE: -5,
+        VAELGARD:    -5,
+        FREEFOLK:     0,
+        MAGES:        0,
+        BANDITS:    -15,
+        SILVER_BOLT: -10,
+        WYVERNS:    -40
+    },
+
+    // Survival Vitals
+    stamina: 100,
+    maxStamina: 100,
+    mana: 100,
+    maxMana: 100,
+    hunger: 82,
+    thirst: 88,
+
+    // Kenshi Locational Anatomy
+    maxPartHp: 75,
+    parts: {
+        head:  75,
+        core:  75,
+        lwing: 75,
+        rwing: 75,
+        claws: 75,
+        tail:  75
+    },
+    bleedRate: 0,
+
+    // Kenshi Skill-By-Doing Progression
+    skills: {
+        toughness: 1.0,
+        savagery:  1.0,
+        arcana:    1.0,
+        wings:     1.0
+    },
+
+    // States
+    isFlying: false,
+    isResting: false,
+    isComa: false,
+    comaTimer: 0,
+    isDead: false,
+    cultSubjugated: false,
+    shadeCommand: 'FOLLOW', // FOLLOW | ATTACK | DEFEND
+    maxShades: 5,
+    sovereign: {
+        bonded: false,
+        entityId: null,
+        name: '',
+        stage: 1,
+        xp: 0,
+        slayerPoints: 0,
+        loathing: 0,
+        independent: false,
+        gearTier: 0,
+        idleTimer: 0,
+        pawnIds: []
+    },
+
+    // Cooldowns
+    cdBite: 0,
+    cdBreath: 0,
+    cdTail: 0,
+    cdRoar: 0,
+    animAttackTimer: 0,
+    animBreathTimer: 0,
+
+    // Equipped Evolution Mutations & Future Crucible Schema
+    lineage: 'infernal',
+    unlockedHides: [],
+    equippedHide: null,
+    unlockedWeapons: [],
+    equippedWeapon: null,
+    crucibles: { meteorOrAlphaEaten: false, bossOrDeity: false, titanOrCrusadeSurvived: false },
+    evolution: {
+        bodyPlan: 'PROTO',
+        bloodline: 'UNTAMED',
+        ascension: null,
+        activeBreathSlot: 0,
+        hydraHeads: 3
+    },
+
+    // Dynamic Instinct Quests
+    questIndex: 0,
+    quests: [
+        { id: 'feast',   text: 'Instinct: Hunt prey or scavenge a carcass & Feast [E]', rewardGrowth: 0.08, rewardEvo: 1 },
+        { id: 'drink',   text: 'Instinct: Drink fresh water from Mirror Lake [E]',      rewardGrowth: 0.07, rewardEvo: 1 },
+        { id: 'drake',   text: 'Instinct: Reach 20% Maturity (Stage II: Drake)',        rewardGrowth: 0.06, rewardEvo: 1 },
+        { id: 'fly',     text: 'Instinct: Take True Flight into the skies [Space]',     rewardGrowth: 0.07, rewardEvo: 1 },
+        { id: 'plunder', text: 'Instinct: Intervene in a War Skirmish or Raid [V/E]',   rewardGrowth: 0.10, rewardEvo: 1 },
+        { id: 'apex',    text: 'Apex Goal: Conquer a Fortress Boss or Become Guardian!',rewardGrowth: 0.18, rewardEvo: 2 }
+    ]
+};
+
+const WorldState = {
+    coalitionActive: false,
+    kingdoms: {
+        SILVERLANCE: { might: 65, supply: 70 },
+        VAELGARD:    { might: 65, supply: 70 }
+    },
+    warPhase: 'MUSTER', // MUSTER -> MARCH -> BATTLE -> AFTERMATH
+    warTimer: 22,
+    warTargetNode: 'crossroads',
+    nodes: {
+        crossroads: { name: 'Crossroads Watchtower', owner: 'SILVERLANCE', x: 18,   z: -12 },
+        lake:       { name: 'Mirror Lake Ford',      owner: 'NEUTRAL',     x: 0,    z: 12  },
+        oakhaven:   { name: 'Oakhaven Village',      owner: 'FREEFOLK',    x: -148, z: 88  },
+        millford:   { name: 'Millford Crossing',     owner: 'FREEFOLK',    x: -52,  z: 58  }
+    },
+    settlements: {
+        oakhaven: { state: 'PROSPEROUS', hp: 100, maxHp: 100, raidActive: false, raidType: null, shrineLit: false, custodians: 0 },
+        millford: { state: 'PROSPEROUS', hp: 100, maxHp: 100, raidActive: false, raidType: null, shrineLit: false, custodians: 0 }
+    },
+    activeRaid: null, // { settlementId, type, attackersFaction, timer, bellPulse }
+    raidCooldown: 38,
+    rumorCooldown: 0
+};
+
+// Three.js Scene & Shared Simulation Collections
+let scene, camera, renderer, clock;
+let dragonGroup, dragonRefs = {};
+let hoardVisualGroup;
+let nextEntityId = 1;
+const entities = [];
+const carcasses = [];
+const soulEchoes = [];
+const shades = [];
+const projectiles = [];
+const particles = [];
+const structures = []; // Destructible/Interactive settlement huts, shrines, caravan crates
+
+const CamState = {
+    yaw: -Math.PI * 0.75,
+    pitch: 0.36,
+    distance: 13,
+    shake: 0,
+    isDragging: false,
+    lastX: 0,
+    lastY: 0
+};
+
+const Keys = {};
+const TouchInput = { joyX: 0, joyY: 0, active: false, id: null, sprint: false, descend: false };
