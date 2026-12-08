@@ -472,6 +472,7 @@ function startNextGenerationRebirth() {
     document.getElementById('death-modal').classList.remove('flex');
     SoundFX.playMilestone();
     logEvent(`🐉 GENERATION ${Player.generation} AWAKENS! Inherited bloodline skills (+2 Evo Pts) from your fallen cycle!`, 'text-amber-300 font-bold');
+    startEggHatchSequence();
 }
 
 function updateSovereignSystem(dt) {

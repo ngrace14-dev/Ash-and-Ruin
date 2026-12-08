@@ -53,6 +53,13 @@ function initThreeScene() {
 function updatePlayer(dt) {
     if (!gameStarted || Player.isDead) return;
 
+    if (Player.isHatching) {
+        Player.eggShakeTimer = Math.max(0, Player.eggShakeTimer - dt);
+        Player.y = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
+        animateDragonRig(dt, 0, false);
+        return;
+    }
+
     Player.cdBite = Math.max(0, Player.cdBite - dt);
     Player.cdBreath = Math.max(0, Player.cdBreath - dt);
     Player.cdTail = Math.max(0, Player.cdTail - dt);
@@ -271,6 +278,12 @@ function setupInputHandlers() {
         }
         Keys[e.code] = true;
         if (!gameStarted) return;
+        if (Player.isHatching) {
+            if (['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(e.code)) {
+                wiggleEgg();
+            }
+            return;
+        }
         if (e.code === 'Digit1') performBite();
         if (e.code === 'Digit2') performBreath();
         if (e.code === 'Digit3') performTailSweep();
@@ -405,13 +418,15 @@ function setupInputHandlers() {
     bindAct('act-interact', performInteract);
     bindAct('act-rest', toggleRest);
 
+    document.getElementById('hatch-banner').onclick = () => wiggleEgg();
+
     document.getElementById('btn-start-game').onclick = async () => {
         gameStarted = true;
         await SoundFX.init();
         SoundFX.playMilestone();
         document.getElementById('start-modal').classList.add('hidden');
         document.getElementById('hud-root').classList.remove('hidden');
-        logEvent('🔥 You awaken at Ashcrag Nest. Silverlance & Vaelgard war across the valley!', 'text-amber-300');
+        startEggHatchSequence();
     };
 
     document.getElementById('btn-open-evo').onclick = (e) => { e.currentTarget.blur(); toggleEvoModal(); };
@@ -427,6 +442,14 @@ function setupInputHandlers() {
     };
 
     document.getElementById('btn-open-assets').onclick = (e) => { e.currentTarget.blur(); toggleAssetForgeModal(); };
+    document.getElementById('btn-start-assets').onclick = (e) => { e.currentTarget.blur(); toggleAssetForgeModal(); };
+    document.getElementById('btn-export-manifest').onclick = () => { if (typeof AssetForge !== 'undefined') AssetForge.exportManifestFile(); };
+    document.getElementById('btn-restore-manifest').onclick = async () => {
+        if (typeof AssetForge !== 'undefined') {
+            await AssetForge.restoreManifestSlots();
+            renderAssetForgeModal();
+        }
+    };
     document.getElementById('btn-close-assets').onclick = () => {
         document.getElementById('asset-forge-modal').classList.add('hidden');
         document.getElementById('asset-forge-modal').classList.remove('flex');
@@ -523,7 +546,11 @@ function respawnPlayer(keepProgress) {
     document.getElementById('damage-vignette').style.opacity = '0';
     document.getElementById('death-modal').classList.add('hidden');
     document.getElementById('death-modal').classList.remove('flex');
-    logEvent('🔥 Reborn amid the warm embers of Ashcrag Nest!', 'text-amber-300');
+    if (!keepProgress) {
+        startEggHatchSequence();
+    } else {
+        logEvent('🔥 Reborn amid the warm embers of Ashcrag Nest!', 'text-amber-300');
+    }
 }
 
 function onWindowResize() {

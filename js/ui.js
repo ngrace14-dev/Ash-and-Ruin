@@ -709,21 +709,39 @@ function renderAssetForgeModal() {
         const loaded = AssetForge.cache[slot.id];
         const card = document.createElement('div');
         card.className = `bg-slate-900/85 border rounded-xl p-3 transition ${loaded ? 'border-purple-400/70' : 'border-slate-800 hover:border-purple-500/40'}`;
+
+        let subline = 'Procedural Mesh (Drop rigged/static .glb)';
+        let clipHtml = '';
+        if (loaded) {
+            const srcBadge = loaded.source === 'manifest'
+                ? '<span class="text-amber-300 font-semibold">[Manifest]</span>'
+                : '<span class="text-sky-300 font-semibold">[Local]</span>';
+            const clipCount = loaded.animations ? loaded.animations.length : 0;
+            subline = `${srcBadge} ${loaded.fileName}${clipCount > 0 ? ` • 🦴 ${clipCount} clip(s)` : ''}`;
+            if (clipCount > 0) {
+                const opts = loaded.animations.map((c, idx) =>
+                    `<option value="${idx}" ${(loaded.defaultClipIdx || 0) === idx ? 'selected' : ''}>${c.name || `Clip ${idx + 1}`}</option>`
+                ).join('');
+                clipHtml = `<div class="mt-2 flex items-center gap-2 text-[10px] text-slate-300"><span>Default Anim:</span><select data-clip="${slot.id}" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-purple-200">${opts}</select></div>`;
+            }
+        }
+
         card.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-                <div>
+                <div class="min-w-0">
                     <div class="font-cinzel font-bold text-xs text-purple-200">${slot.label}</div>
-                    <div class="text-[10px] text-slate-400">${loaded ? `✅ ${loaded.fileName}` : 'Procedural Mesh (Drop .glb here)'}</div>
+                    <div class="text-[10px] text-slate-400 truncate">${subline}</div>
                 </div>
-                <div class="flex gap-1">
+                <div class="flex gap-1 shrink-0">
                     ${loaded ? `<button class="action-btn rounded px-1.5 py-1 text-[10px]" data-rot="${slot.id}" title="Rotate 90°">🔄</button>` : ''}
-                    ${loaded ? `<button class="action-btn rounded px-1.5 py-1 text-[10px] text-red-300" data-clr="${slot.id}" title="Reset">✕</button>` : ''}
+                    ${loaded ? `<button class="action-btn rounded px-1.5 py-1 text-[10px] text-red-300" data-clr="${slot.id}" title="Remove loaded .glb">✕</button>` : ''}
                     <label class="action-btn rounded px-2 py-1 text-[10px] font-bold text-purple-300 cursor-pointer">
-                        Upload
+                        Drop/.GLB
                         <input type="file" accept=".glb" class="hidden" />
                     </label>
                 </div>
             </div>
+            ${clipHtml}
         `;
 
         const handleFile = (file) => {
@@ -731,7 +749,7 @@ function renderAssetForgeModal() {
             const reader = new FileReader();
             reader.onload = async (ev) => {
                 try {
-                    await AssetForge.parseAndStore(slot.id, ev.target.result, file.name, 0, true);
+                    await AssetForge.parseAndStore(slot.id, ev.target.result, file.name, 0, true, 'indexeddb', 0);
                     logEvent(`📦 Loaded ${file.name} into ${slot.label}!`, 'text-purple-300 font-bold');
                     renderAssetForgeModal();
                 } catch (err) {
@@ -754,6 +772,8 @@ function renderAssetForgeModal() {
         if (rotBtn) rotBtn.onclick = () => { AssetForge.rotateSlot(slot.id); renderAssetForgeModal(); };
         const clrBtn = card.querySelector('[data-clr]');
         if (clrBtn) clrBtn.onclick = () => { AssetForge.clearSlot(slot.id); renderAssetForgeModal(); };
+        const clipSel = card.querySelector('[data-clip]');
+        if (clipSel) clipSel.onchange = (e) => { AssetForge.setClip(slot.id, Number(e.target.value)); };
 
         list.appendChild(card);
     });

@@ -101,6 +101,9 @@ const Player = {
     isComa: false,
     comaTimer: 0,
     isDead: false,
+    isHatching: false,
+    hatchProgress: 0,
+    eggShakeTimer: 0,
     cultSubjugated: false,
     shadeCommand: 'FOLLOW', // FOLLOW | ATTACK | DEFEND
     maxShades: 5,

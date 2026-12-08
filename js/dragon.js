@@ -171,7 +171,98 @@ function buildDragonModel() {
     Player.y = getTerrainHeight(Player.x, Player.z);
     dragonGroup.position.set(Player.x, Player.y, Player.z);
     scene.add(dragonGroup);
+    buildEggMesh();
     applyDragonAppearance();
+}
+
+function buildEggMesh() {
+    if (!dragonGroup) return;
+    if (dragonRefs.eggGroup) {
+        dragonGroup.remove(dragonRefs.eggGroup);
+        dragonRefs.eggGroup = null;
+    }
+
+    let egg = null;
+    if (typeof AssetForge !== 'undefined') {
+        egg = AssetForge.instantiateSlot('egg_hatchling');
+    }
+    if (!egg) {
+        egg = new THREE.Group();
+        const shellMat = new THREE.MeshPhysicalMaterial({ color: 0x451a03, roughness: 0.55, metalness: 0.15, clearcoat: 0.35, flatShading: true });
+        const crackMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 10), shellMat);
+        shell.scale.set(0.85, 1.25, 0.85);
+        shell.position.y = 1.05;
+        shell.castShadow = true;
+        egg.add(shell);
+
+        const crackRing = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 5, 12), crackMat);
+        crackRing.rotation.x = Math.PI / 2.2;
+        crackRing.position.y = 1.1;
+        egg.add(crackRing);
+    }
+
+    egg.visible = Player.isHatching;
+    dragonRefs.eggGroup = egg;
+    dragonGroup.add(egg);
+}
+
+function startEggHatchSequence() {
+    Player.isHatching = true;
+    Player.hatchProgress = 0;
+    Player.eggShakeTimer = 0;
+    Player.isFlying = false;
+    Player.isResting = false;
+
+    if (dragonRefs.bodyRoot) dragonRefs.bodyRoot.visible = false;
+    if (dragonRefs.customGlbMesh) dragonRefs.customGlbMesh.visible = false;
+    if (!dragonRefs.eggGroup) buildEggMesh();
+    if (dragonRefs.eggGroup) dragonRefs.eggGroup.visible = true;
+
+    const banner = document.getElementById('hatch-banner');
+    if (banner) {
+        banner.classList.remove('hidden');
+        document.getElementById('hatch-bar').style.width = '0%';
+        document.getElementById('hatch-pct').textContent = '0% Cracked';
+    }
+    logEvent('🥚 You stir inside your shell at Ashcrag Nest. Wiggle [A]/[D]/[Space] to hatch!', 'text-amber-300');
+}
+
+function wiggleEgg() {
+    if (!Player.isHatching || Player.isDead) return;
+    Player.hatchProgress = Math.min(100, Player.hatchProgress + 17);
+    Player.eggShakeTimer = 0.28;
+    SoundFX.playHit();
+    spawnParticleBurst(Player.x, Player.y + 1.0, Player.z, 0xfbbf24, 5, 4);
+
+    const bar = document.getElementById('hatch-bar');
+    const pct = document.getElementById('hatch-pct');
+    if (bar) bar.style.width = `${Player.hatchProgress}%`;
+    if (pct) pct.textContent = `${Math.round(Player.hatchProgress)}% Cracked`;
+
+    if (Player.hatchProgress >= 100) {
+        completeHatching();
+    }
+}
+
+function completeHatching() {
+    Player.isHatching = false;
+    Player.hatchProgress = 100;
+    if (dragonRefs.eggGroup) dragonRefs.eggGroup.visible = false;
+    if (dragonRefs.customGlbMesh) {
+        dragonRefs.customGlbMesh.visible = true;
+    } else if (dragonRefs.bodyRoot) {
+        dragonRefs.bodyRoot.visible = true;
+    }
+    const banner = document.getElementById('hatch-banner');
+    if (banner) banner.classList.add('hidden');
+
+    CamState.shake = 0.45;
+    SoundFX.playRoar();
+    spawnParticleBurst(Player.x, Player.y + 1.2, Player.z, 0xf59e0b, 22, 8);
+    spawnFloatingText(Player.x, Player.y + 2.5, Player.z, 'HATCHED!', '#fbbf24');
+    logEvent('🐣 YOU SHATTER YOUR SHELL! Hunt stags or scavenge battlefields to grow!', 'text-amber-300 font-bold');
 }
 
 function applyDragonAppearance() {
@@ -236,6 +327,14 @@ function applyDragonAppearance() {
         Player.stageIdx = stIdx;
     }
 
+    // Automatically swap to per-stage .glb model if uploaded in Asset Forge
+    if (typeof AssetForge !== 'undefined') {
+        const wantedSlot = AssetForge.getActiveDragonSlot();
+        if (wantedSlot !== dragonRefs.activeDragonSlotId) {
+            AssetForge.hotSwapLiveModels('dragon_player');
+        }
+    }
+
     const visualScale = 0.52 + Player.growth * 1.98;
     dragonGroup.scale.setScalar(visualScale);
 
@@ -266,6 +365,13 @@ function animateDragonRig(dt, moveMag, sprinting) {
     }
     dragonGroup.position.set(Player.x, Player.y, Player.z);
     dragonGroup.rotation.y = Player.yaw;
+
+    if (Player.isHatching && dragonRefs.eggGroup) {
+        const shake = Player.eggShakeTimer > 0 ? Math.sin(t * 48) * 0.28 : Math.sin(t * 2.5) * 0.04;
+        dragonRefs.eggGroup.rotation.z = shake;
+        dragonRefs.eggGroup.rotation.x = Player.eggShakeTimer > 0 ? Math.cos(t * 42) * 0.16 : 0;
+        return;
+    }
 
     const br = dragonRefs.bodyRoot;
     if (Player.isComa) {
