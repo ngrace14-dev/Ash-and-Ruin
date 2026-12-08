@@ -37,6 +37,41 @@ const MUTATIONS = {
     ]
 };
 
+// 8 Folklore Body Plans (Unlocked at Stage II / 20% Maturity, swaps Meshy .GLB tiers)
+const BODY_PLANS = [
+    { id: 'WESTERN',    name: 'Western High Dragon', icon: '🐉', canFly: true,  limbs: '4 Legs + 2 Wings',    desc: 'European apex siege wyrm. +12% Bite & Breath damage, balanced flight.', flightMult: 1.00, groundMult: 1.00, armorBonus: 0.05, biteMult: 1.12, breathMult: 1.12, manaRegenMult: 1.00, extraShades: 0 },
+    { id: 'WYVERN',     name: 'Folklore Wyvern',     icon: '🦅', canFly: true,  limbs: '2 Hind Legs + Wings', desc: 'Agile aerial raptor. +22% Flight Speed & +15% Bite, lighter scales.', flightMult: 1.22, groundMult: 0.95, armorBonus: 0.00, biteMult: 1.15, breathMult: 1.00, manaRegenMult: 1.00, extraShades: 0 },
+    { id: 'DRAKE',      name: 'Terrestrial Drake',   icon: '🛡️', canFly: false, limbs: '4 Legs, Wingless',    desc: 'Armored gate-crusher. +28% Physical Armor, +25% Bite/Tail, Ground Leap only.', flightMult: 1.00, groundMult: 1.15, armorBonus: 0.28, biteMult: 1.25, breathMult: 1.05, manaRegenMult: 1.00, extraShades: 0 },
+    { id: 'LINDWORM',   name: 'Norse Lindworm',      icon: '🐍', canFly: false, limbs: '2 Forelegs, Wingless',desc: 'Fafnir tunnel ambusher. +25% Ground Speed, +20% Bite & Stealth.', flightMult: 1.00, groundMult: 1.25, armorBonus: 0.12, biteMult: 1.20, breathMult: 1.05, manaRegenMult: 1.05, extraShades: 0 },
+    { id: 'GUIVRE',     name: 'Guivre / Great Wyrm', icon: '💎', canFly: false, limbs: '0 Limbs, Crowned',    desc: 'Crowned lake leviathan. +30% Breath Power & +35% Essence Regen.', flightMult: 1.00, groundMult: 1.18, armorBonus: 0.10, biteMult: 1.05, breathMult: 1.30, manaRegenMult: 1.35, extraShades: 0 },
+    { id: 'AMPHIPTERE', name: 'Sky Amphiptere',      icon: '🪽', canFly: true,  limbs: '0 Legs + 2/4 Wings',  desc: 'Perpetual sky-lance. +30% Flight Speed & +20% Breath Power.', flightMult: 1.30, groundMult: 0.85, armorBonus: 0.00, biteMult: 1.00, breathMult: 1.20, manaRegenMult: 1.15, extraShades: 0 },
+    { id: 'LUNG',       name: 'Imperial Lung',       icon: '☁️', canFly: true,  limbs: '4 Claws, Cloud-Walk', desc: 'Celestial antlered sovereign. Wingless Cloud Flight & +40% Essence Regen.', flightMult: 1.12, groundMult: 1.10, armorBonus: 0.08, biteMult: 1.08, breathMult: 1.18, manaRegenMult: 1.40, extraShades: 1 },
+    { id: 'HYDRA',      name: 'Lernaean Hydra',      icon: '🐲', canFly: false, limbs: '3–5 Heads, Wingless', desc: 'Regenerating juggernaut. +2 Max Shades, +32% Bite & +15% Armor.', flightMult: 1.00, groundMult: 1.05, armorBonus: 0.15, biteMult: 1.32, breathMult: 1.15, manaRegenMult: 1.10, extraShades: 2 }
+];
+
+// 13 D&D Bloodlines (Dynamically tints pale ash-ivory Meshy .GLB meshes + PBR sheen)
+const BLOODLINES = [
+    { id: 'RED',      group: 'Chromatic', name: 'Red Chromatic',    icon: '🔥', color: 0xb91c1c, accent: 0xf59e0b, breathColor: 0xff5500, metalness: 0.18, roughness: 0.52, lineageMap: 'infernal',  desc: 'Tyrant Flame: Searing fire breath & fierce physical might.' },
+    { id: 'BLUE',     group: 'Chromatic', name: 'Blue Chromatic',   icon: '⚡', color: 0x1d4ed8, accent: 0x38bdf8, breathColor: 0x38bdf8, metalness: 0.22, roughness: 0.48, lineageMap: 'tempest',   desc: 'Desert Storm: High-voltage lightning arc that staggers foes.' },
+    { id: 'GREEN',    group: 'Chromatic', name: 'Green Chromatic',  icon: '🧪', color: 0x15803d, accent: 0x84cc16, breathColor: 0x4ade80, metalness: 0.16, roughness: 0.54, lineageMap: 'voidfrost', desc: 'Sylvan Venom: Corrosive emerald mist & cunning forest stealth.' },
+    { id: 'BLACK',    group: 'Chromatic', name: 'Black Chromatic',  icon: '💀', color: 0x1e293b, accent: 0x64748b, breathColor: 0x84cc16, metalness: 0.24, roughness: 0.50, lineageMap: 'voidfrost', desc: 'Skull Swamp: Acidic bile breath that melts knight armor.' },
+    { id: 'WHITE',    group: 'Chromatic', name: 'White Chromatic',  icon: '❄️', color: 0xe2e8f0, accent: 0x7dd3fc, breathColor: 0xbae6fd, metalness: 0.14, roughness: 0.42, lineageMap: 'voidfrost', desc: 'Glacier Apex: Freezing frost gale that slows enemies.' },
+    { id: 'GOLD',     group: 'Metallic',  name: 'Gold Metallic',    icon: '👑', color: 0xd97706, accent: 0xfef08a, breathColor: 0xfbbf24, metalness: 0.72, roughness: 0.26, lineageMap: 'infernal',  desc: 'Solar Sovereign: Radiant golden fire & regal metallic sheen.' },
+    { id: 'SILVER',   group: 'Metallic',  name: 'Silver Metallic',  icon: '🛡️', color: 0xcbd5e1, accent: 0xf8fafc, breathColor: 0xe0f2fe, metalness: 0.76, roughness: 0.22, lineageMap: 'voidfrost', desc: 'Sky Knight: Paralyzing silver frost & gleaming mirror-plates.' },
+    { id: 'BRONZE',   group: 'Metallic',  name: 'Bronze Metallic',  icon: '🌊', color: 0xb45309, accent: 0xfdba74, breathColor: 0x60a5fa, metalness: 0.68, roughness: 0.28, lineageMap: 'tempest',   desc: 'Coastal Warden: Repulsion storm-lightning & coastal armor.' },
+    { id: 'BRASS',    group: 'Metallic',  name: 'Brass Metallic',   icon: '☀️', color: 0xca8a04, accent: 0xfde047, breathColor: 0xfb923c, metalness: 0.65, roughness: 0.30, lineageMap: 'infernal',  desc: 'Sun Speaker: Heat-haze breath & tireless desert stamina.' },
+    { id: 'COPPER',   group: 'Metallic',  name: 'Copper Metallic',  icon: '⛰️', color: 0xc2410c, accent: 0xfdba74, breathColor: 0xa3e635, metalness: 0.68, roughness: 0.28, lineageMap: 'tempest',   desc: 'Crag Trickster: Slowing acid spray & agile highland strides.' },
+    { id: 'AMETHYST', group: 'Gem',       name: 'Amethyst Gem',     icon: '🔮', color: 0x7e22ce, accent: 0xe879f9, breathColor: 0xc084fc, metalness: 0.45, roughness: 0.18, lineageMap: 'voidfrost', desc: 'Psionic Gravity: Singularity force breath & arcane ward.' },
+    { id: 'SAPPHIRE', group: 'Gem',       name: 'Sapphire Gem',     icon: '💠', color: 0x1e40af, accent: 0x60a5fa, breathColor: 0x38bdf8, metalness: 0.48, roughness: 0.16, lineageMap: 'tempest',   desc: 'Resonant Thunder: Sonic shockwave cone that shatters shields.' },
+    { id: 'EMERALD',  group: 'Gem',       name: 'Emerald Gem',      icon: '❇️', color: 0x047857, accent: 0x34d399, breathColor: 0x2dd4bf, metalness: 0.45, roughness: 0.18, lineageMap: 'voidfrost', desc: 'Mindseer Crystal: Psychic storm & heightened prey senses.' }
+];
+
+// Forbidden Stage V+ Mortality Overrides
+const ASCENSIONS = [
+    { id: 'DRACOLICH', name: 'Dracolich Undead Sovereign', slotId: 'dragon_dracolich_s5', icon: '💀', color: 0xd6d3d1, breathColor: 0xa855f7, desc: 'Stage V+ Forbidden Ritual: Shed flesh for undying bone. Immune to Bleed, +3 Max Shades, necrotic breath.' },
+    { id: 'SHADOW',    name: 'Umbral Shadow Calamity',     slotId: 'dragon_shadow_s5',    icon: '🌑', color: 0x312e81, breathColor: 0x7c3aed, desc: 'Stage V+ Void Descent: Abyssal shadow scales. +35% Breath Power & permanent umbral stealth.' }
+];
+
 const FACTIONS = {
     SILVERLANCE: { id: 'SILVERLANCE', name: 'Kingdom of Silverlance', color: '#e2e8f0', short: 'Silverlance' },
     VAELGARD:    { id: 'VAELGARD',    name: 'Ironcrown of Vaelgard',  color: '#f87171', short: 'Vaelgard' },

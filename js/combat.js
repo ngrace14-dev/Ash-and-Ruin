@@ -181,7 +181,9 @@ function applyLocationalDamageToPlayer(rawDmg, isMagic, attackerName) {
         return;
     }
 
+    const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { armorBonus: 0, bleedImmune: false };
     let mult = 1 - Math.min(0.55, (Player.skills.toughness - 1) * 0.022);
+    if (!isMagic && mods.armorBonus > 0) mult *= Math.max(0.5, 1 - mods.armorBonus);
     if (!isMagic && Player.equippedHide === 'ironhide') mult *= 0.70;
     if (isMagic && Player.equippedHide === 'spellward') mult *= 0.55;
     if (!isMagic && /Slayer|Marksman|Arbalest|Successor/i.test(attackerName) && Player.harpoonResist > 0) {
@@ -241,7 +243,8 @@ function applyLocationalDamageToPlayer(rawDmg, isMagic, attackerName) {
     Player.parts[part] -= finalDmg;
     Player.skills.toughness = Math.min(50, Player.skills.toughness + finalDmg * 0.018);
 
-    if (!isMagic && Math.random() < 0.28) {
+    const mods2 = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { bleedImmune: false };
+    if (!isMagic && !mods2.bleedImmune && Math.random() < 0.28) {
         Player.bleedRate = Math.min(3.5, Player.bleedRate + 0.45);
     }
 
@@ -296,11 +299,12 @@ function performBite() {
     Player.animAttackTimer = 0.35;
     SoundFX.playBite();
 
+    const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { biteMult: 1.0 };
     const scaleMult = 0.75 + Player.growth * 1.9;
     const clawHealthFactor = Player.parts.claws < Player.maxPartHp * 0.25 ? 0.65 : 1.0;
     const savageMult = 1 + (Player.skills.savagery - 1) * 0.04;
     const fangBonus = Player.equippedWeapon === 'bloodfang' ? 1.28 : 1.0;
-    const dmg = 20 * scaleMult * clawHealthFactor * savageMult * fangBonus * getActiveShadeAuraBonuses().dmgMult;
+    const dmg = 20 * scaleMult * clawHealthFactor * savageMult * fangBonus * mods.biteMult * getActiveShadeAuraBonuses().dmgMult;
     const reach = 3.8 + Player.growth * 4.5;
 
     const fwdX = Math.sin(Player.yaw);
@@ -341,11 +345,12 @@ function performBreath() {
     Player.animBreathTimer = 0.65;
     SoundFX.playBreath();
 
-    const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+    const colProf = typeof getDragonColorProfile === 'function' ? getDragonColorProfile() : (MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0]);
+    const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { breathMult: 1.0 };
     const lungBonus = Player.equippedWeapon === 'cataclysm' ? 1.40 : 1.0;
     const arcanaMult = 1 + (Player.skills.arcana - 1) * 0.045;
     const scaleMult = 0.85 + Player.growth * 2.1;
-    const dmg = 28 * scaleMult * arcanaMult * lungBonus * getActiveShadeAuraBonuses().dmgMult;
+    const dmg = 28 * scaleMult * arcanaMult * lungBonus * mods.breathMult * getActiveShadeAuraBonuses().dmgMult;
     const range = (11 + Player.growth * 12) * lungBonus;
 
     const fwdX = Math.sin(Player.yaw);
@@ -357,7 +362,7 @@ function performBreath() {
             Player.x + fwdX * dist,
             Player.y + 1.3 + (Player.isFlying ? -0.15 * dist : 0),
             Player.z + fwdZ * dist,
-            lin.breathColor,
+            colProf.breathColor,
             3,
             4.2
         );
@@ -747,7 +752,8 @@ function toggleFlightOrLeap() {
         return;
     }
 
-    if (STAGES[Player.stageIdx].canTrueFly) {
+    const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { canFly: true };
+    if (STAGES[Player.stageIdx].canTrueFly && mods.canFly) {
         if (!Player.isFlying) {
             if (Player.stamina < 12) return;
             Player.isFlying = true;

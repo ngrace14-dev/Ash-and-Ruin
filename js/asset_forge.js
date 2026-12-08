@@ -3,25 +3,56 @@
  * ============================================================================ */
 
 const ASSET_SLOTS = [
-    { id: 'egg_hatchling',          label: 'Dragon Egg (Hatch Intro)',   targetSize: 1.8, tintable: false, isDragon: false },
-    { id: 'dragon_stage_1',         label: 'Stage I: Wyrmling',          targetSize: 2.6, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_2',         label: 'Stage II: Drake',            targetSize: 3.0, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_3',         label: 'Stage III: Young Wyrm',      targetSize: 3.4, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_4',         label: 'Stage IV: Elder Drake',      targetSize: 3.8, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_5',         label: 'Stage V: Calamity',          targetSize: 4.2, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_6',         label: 'Stage VI: Titan Wing',       targetSize: 4.6, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_7',         label: 'Stage VII: Great Titan',     targetSize: 5.0, tintable: true,  isDragon: true },
-    { id: 'dragon_stage_8',         label: 'Stage VIII: Leviathan',      targetSize: 5.4, tintable: true,  isDragon: true },
-    { id: 'dragon_player',          label: 'Player Dragon (Fallback)',   targetSize: 3.4, tintable: true,  isDragon: true },
-    { id: 'npc_the_successor',      label: 'Branded Sovereign',          targetSize: 2.4, tintable: false, isDragon: false },
-    { id: 'npc_knight_silverlance', label: 'Silverlance Knight',         targetSize: 2.1, tintable: false, isDragon: false },
-    { id: 'npc_soldier_vaelgard',   label: 'Vaelgard Pikeman',           targetSize: 2.1, tintable: false, isDragon: false },
-    { id: 'npc_mage_astral',        label: 'Astral Battle-Mage',         targetSize: 2.1, tintable: false, isDragon: false },
-    { id: 'npc_bandit_ironfang',    label: 'Ironfang Raider',            targetSize: 2.0, tintable: false, isDragon: false },
-    { id: 'npc_dragon_knight',      label: 'Dragon-Knight Retinue',      targetSize: 2.2, tintable: false, isDragon: false },
-    { id: 'spirit_shade_wisp',      label: 'Spirit Shade Host',          targetSize: 2.0, tintable: true,  isDragon: false },
-    { id: 'wyvern_wild',            label: 'Feral Crag-Wyvern',          targetSize: 3.2, tintable: false, isDragon: true },
-    { id: 'fauna_stag',             label: 'Woodland Stag',              targetSize: 1.6, tintable: false, isDragon: false }
+    // Universal Egg & Stage I Proto-Hatchling
+    { id: 'dragon_egg_chrysalis',   label: 'Egg & Titan Chrysalis',      category: 'core', targetSize: 1.8, tintable: false, isDragon: false },
+    { id: 'dragon_proto_s1',        label: 'Stage I: Proto-Hatchling',   category: 'core', targetSize: 2.6, tintable: true,  isDragon: true },
+    { id: 'egg_hatchling',          label: 'Egg (Legacy Fallback)',      category: 'core', targetSize: 1.8, tintable: false, isDragon: false },
+    { id: 'dragon_player',          label: 'Dragon (Universal Fallback)',category: 'core', targetSize: 3.4, tintable: true,  isDragon: true },
+
+    // 8 Folklore Body Plans x 3 Tiers (Juvenile II-III, Adult IV-V, Titan VI-VIII)
+    { id: 'dragon_western_juvenile',    label: 'Western Dragon — Juvenile (II–III)', category: 'dragon', targetSize: 3.1, tintable: true, isDragon: true },
+    { id: 'dragon_western_adult',       label: 'Western Dragon — Adult (IV–V)',      category: 'dragon', targetSize: 3.8, tintable: true, isDragon: true },
+    { id: 'dragon_western_titan',       label: 'Western Dragon — Titan (VI–VIII)',   category: 'dragon', targetSize: 4.8, tintable: true, isDragon: true },
+    { id: 'dragon_wyvern_juvenile',     label: 'Folklore Wyvern — Juvenile',         category: 'dragon', targetSize: 3.1, tintable: true, isDragon: true },
+    { id: 'dragon_wyvern_adult',        label: 'Folklore Wyvern — Adult',            category: 'dragon', targetSize: 3.8, tintable: true, isDragon: true },
+    { id: 'dragon_wyvern_titan',        label: 'Folklore Wyvern — Titan',            category: 'dragon', targetSize: 4.8, tintable: true, isDragon: true },
+    { id: 'dragon_drake_juvenile',      label: 'Terrestrial Drake — Juvenile',       category: 'dragon', targetSize: 3.1, tintable: true, isDragon: true },
+    { id: 'dragon_drake_adult',         label: 'Terrestrial Drake — Adult',          category: 'dragon', targetSize: 3.8, tintable: true, isDragon: true },
+    { id: 'dragon_drake_titan',         label: 'Terrestrial Drake — Titan',          category: 'dragon', targetSize: 4.8, tintable: true, isDragon: true },
+    { id: 'dragon_lindworm_juvenile',   label: 'Norse Lindworm — Juvenile',          category: 'dragon', targetSize: 3.2, tintable: true, isDragon: true },
+    { id: 'dragon_lindworm_adult',      label: 'Norse Lindworm — Adult',             category: 'dragon', targetSize: 4.0, tintable: true, isDragon: true },
+    { id: 'dragon_lindworm_titan',      label: 'Norse Lindworm — Titan',             category: 'dragon', targetSize: 5.0, tintable: true, isDragon: true },
+    { id: 'dragon_guivre_juvenile',     label: 'Guivre Wyrm — Juvenile',             category: 'dragon', targetSize: 3.2, tintable: true, isDragon: true },
+    { id: 'dragon_guivre_adult',        label: 'Guivre Wyrm — Adult',                category: 'dragon', targetSize: 4.0, tintable: true, isDragon: true },
+    { id: 'dragon_guivre_titan',        label: 'Guivre Wyrm — Titan',                category: 'dragon', targetSize: 5.2, tintable: true, isDragon: true },
+    { id: 'dragon_amphiptere_juvenile', label: 'Sky Amphiptere — Juvenile',          category: 'dragon', targetSize: 3.2, tintable: true, isDragon: true },
+    { id: 'dragon_amphiptere_adult',    label: 'Sky Amphiptere — Adult',             category: 'dragon', targetSize: 4.0, tintable: true, isDragon: true },
+    { id: 'dragon_amphiptere_titan',    label: 'Sky Amphiptere — Titan',             category: 'dragon', targetSize: 5.0, tintable: true, isDragon: true },
+    { id: 'dragon_lung_juvenile',       label: 'Imperial Lung — Juvenile',           category: 'dragon', targetSize: 3.2, tintable: true, isDragon: true },
+    { id: 'dragon_lung_adult',          label: 'Imperial Lung — Adult',              category: 'dragon', targetSize: 4.2, tintable: true, isDragon: true },
+    { id: 'dragon_lung_titan',          label: 'Imperial Lung — Titan',              category: 'dragon', targetSize: 5.2, tintable: true, isDragon: true },
+    { id: 'dragon_hydra_juvenile',      label: 'Lernaean Hydra — Juvenile',          category: 'dragon', targetSize: 3.2, tintable: true, isDragon: true },
+    { id: 'dragon_hydra_adult',         label: 'Lernaean Hydra — Adult',             category: 'dragon', targetSize: 4.0, tintable: true, isDragon: true },
+    { id: 'dragon_hydra_titan',         label: 'Lernaean Hydra — Titan',             category: 'dragon', targetSize: 5.2, tintable: true, isDragon: true },
+    { id: 'dragon_dracolich_s5',    label: 'Ascension: Dracolich (V+)',  category: 'ascension', targetSize: 4.2, tintable: true, isDragon: true },
+    { id: 'dragon_shadow_s5',       label: 'Ascension: Shadow Calamity', category: 'ascension', targetSize: 4.2, tintable: true, isDragon: true },
+    { id: 'dragon_stage_1',         label: 'Stage I (Legacy Slot)',      category: 'ascension', targetSize: 2.6, tintable: true, isDragon: true },
+    { id: 'dragon_stage_2',         label: 'Stage II (Legacy Slot)',     category: 'ascension', targetSize: 3.0, tintable: true, isDragon: true },
+    { id: 'dragon_stage_3',         label: 'Stage III (Legacy Slot)',    category: 'ascension', targetSize: 3.4, tintable: true, isDragon: true },
+    { id: 'dragon_stage_4',         label: 'Stage IV (Legacy Slot)',     category: 'ascension', targetSize: 3.8, tintable: true, isDragon: true },
+    { id: 'dragon_stage_5',         label: 'Stage V (Legacy Slot)',      category: 'ascension', targetSize: 4.2, tintable: true, isDragon: true },
+    { id: 'dragon_stage_6',         label: 'Stage VI (Legacy Slot)',     category: 'ascension', targetSize: 4.6, tintable: true, isDragon: true },
+    { id: 'dragon_stage_7',         label: 'Stage VII (Legacy Slot)',    category: 'ascension', targetSize: 5.0, tintable: true, isDragon: true },
+    { id: 'dragon_stage_8',         label: 'Stage VIII (Legacy Slot)',   category: 'ascension', targetSize: 5.4, tintable: true, isDragon: true },
+    { id: 'npc_the_successor',      label: 'Branded Sovereign',          category: 'npc',       targetSize: 2.4, tintable: false, isDragon: false },
+    { id: 'npc_knight_silverlance', label: 'Silverlance Knight',         category: 'npc',       targetSize: 2.1, tintable: false, isDragon: false },
+    { id: 'npc_soldier_vaelgard',   label: 'Vaelgard Pikeman',           category: 'npc',       targetSize: 2.1, tintable: false, isDragon: false },
+    { id: 'npc_mage_astral',        label: 'Astral Battle-Mage',         category: 'npc',       targetSize: 2.1, tintable: false, isDragon: false },
+    { id: 'npc_bandit_ironfang',    label: 'Ironfang Raider',            category: 'npc',       targetSize: 2.0, tintable: false, isDragon: false },
+    { id: 'npc_dragon_knight',      label: 'Dragon-Knight Retinue',      category: 'npc',       targetSize: 2.2, tintable: false, isDragon: false },
+    { id: 'spirit_shade_wisp',      label: 'Spirit Shade Host',          category: 'npc',       targetSize: 2.0, tintable: true,  isDragon: false },
+    { id: 'wyvern_wild',            label: 'Feral Crag-Wyvern',          category: 'npc',       targetSize: 3.2, tintable: false, isDragon: true  },
+    { id: 'fauna_stag',             label: 'Woodland Stag',              category: 'npc',       targetSize: 1.6, tintable: false, isDragon: false }
 ];
 
 const activeMixers = [];
@@ -505,20 +536,45 @@ const AssetForge = {
     },
 
     getActiveDragonSlot() {
-        const stageSlot = `dragon_stage_${(Player.stageIdx || 0) + 1}`;
-        if (this.cache[stageSlot]) return stageSlot;
+        const stIdx = Player.stageIdx || 0;
+        const evo = Player.evolution || {};
+
+        // 1. Forbidden Stage V+ Mortality Overrides
+        if (stIdx >= 4 && evo.ascension === 'DRACOLICH' && this.cache['dragon_dracolich_s5']) return 'dragon_dracolich_s5';
+        if (stIdx >= 4 && evo.ascension === 'SHADOW' && this.cache['dragon_shadow_s5']) return 'dragon_shadow_s5';
+
+        // 2. Stage I: Universal Proto-Hatchling
+        if (stIdx === 0) {
+            if (this.cache['dragon_proto_s1']) return 'dragon_proto_s1';
+            if (this.cache['dragon_stage_1']) return 'dragon_stage_1';
+            if (this.cache['dragon_player']) return 'dragon_player';
+            return null;
+        }
+
+        // 3. Stage II-VIII: Folklore Body Plan + Tier (with Fast-Track _adult fallback!)
+        const bp = (evo.bodyPlan && evo.bodyPlan !== 'PROTO') ? evo.bodyPlan.toLowerCase() : 'western';
+        const tier = stIdx <= 2 ? 'juvenile' : (stIdx <= 4 ? 'adult' : 'titan');
+        const tierSlot = `dragon_${bp}_${tier}`;
+        const adultFallback = `dragon_${bp}_adult`;
+        const legacyStageSlot = `dragon_stage_${stIdx + 1}`;
+
+        if (this.cache[tierSlot]) return tierSlot;
+        if (this.cache[adultFallback]) return adultFallback;
+        if (this.cache[legacyStageSlot]) return legacyStageSlot;
         if (this.cache['dragon_player']) return 'dragon_player';
         return null;
     },
 
     hotSwapLiveModels(slotId) {
         if (!scene) return;
-        if (slotId === 'egg_hatchling' && typeof buildEggMesh === 'function') {
+        if ((slotId === 'dragon_egg_chrysalis' || slotId === 'egg_hatchling') && typeof buildEggMesh === 'function') {
             buildEggMesh();
         }
-        if ((slotId === 'dragon_player' || slotId.startsWith('dragon_stage_')) && dragonGroup) {
+        if (slotId.startsWith('dragon_') && slotId !== 'dragon_egg_chrysalis' && dragonGroup) {
             const activeSlot = this.getActiveDragonSlot();
-            const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+            const tintHex = typeof getDragonColorProfile === 'function'
+                ? getDragonColorProfile().color
+                : (MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0]).color;
             if (dragonRefs.customGlbMesh) {
                 if (dragonRefs.customGlbMesh.userData && dragonRefs.customGlbMesh.userData.mixer) {
                     const dmIdx = activeMixers.indexOf(dragonRefs.customGlbMesh.userData.mixer);
@@ -527,7 +583,7 @@ const AssetForge = {
                 dragonGroup.remove(dragonRefs.customGlbMesh);
                 dragonRefs.customGlbMesh = null;
             }
-            const custom = activeSlot ? this.instantiateSlot(activeSlot, lin.color) : null;
+            const custom = activeSlot ? this.instantiateSlot(activeSlot, tintHex) : null;
             dragonRefs.activeDragonSlotId = activeSlot;
             if (custom) {
                 dragonRefs.bodyRoot.visible = false;

@@ -184,7 +184,7 @@ function buildEggMesh() {
 
     let egg = null;
     if (typeof AssetForge !== 'undefined') {
-        egg = AssetForge.instantiateSlot('egg_hatchling');
+        egg = AssetForge.instantiateSlot('dragon_egg_chrysalis') || AssetForge.instantiateSlot('egg_hatchling');
     }
     if (!egg) {
         egg = new THREE.Group();
@@ -265,23 +265,61 @@ function completeHatching() {
     logEvent('🐣 YOU SHATTER YOUR SHELL! Hunt stags or scavenge battlefields to grow!', 'text-amber-300 font-bold');
 }
 
-function applyDragonAppearance() {
+function getDragonColorProfile() {
+    const evo = Player.evolution || {};
+    if (Player.stageIdx >= 4 && evo.ascension && typeof ASCENSIONS !== 'undefined') {
+        const asc = ASCENSIONS.find(a => a.id === evo.ascension);
+        if (asc) return { color: asc.color, accent: asc.breathColor, breathColor: asc.breathColor, metalness: 0.35, roughness: 0.40 };
+    }
+    if (evo.bloodline && evo.bloodline !== 'UNTAMED' && typeof BLOODLINES !== 'undefined') {
+        const bl = BLOODLINES.find(b => b.id === evo.bloodline);
+        if (bl) return bl;
+    }
     const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+    return { color: lin.color, accent: lin.accent, breathColor: lin.breathColor, metalness: 0.18, roughness: 0.55 };
+}
+
+function getDragonBodyModifiers() {
+    const evo = Player.evolution || {};
+    const bp = (typeof BODY_PLANS !== 'undefined' && evo.bodyPlan && evo.bodyPlan !== 'PROTO')
+        ? BODY_PLANS.find(b => b.id === evo.bodyPlan)
+        : null;
+    const asc = (Player.stageIdx >= 4 && evo.ascension && typeof ASCENSIONS !== 'undefined')
+        ? ASCENSIONS.find(a => a.id === evo.ascension)
+        : null;
+    return {
+        canFly: bp ? bp.canFly : true,
+        flightMult: bp ? bp.flightMult : 1.0,
+        groundMult: bp ? bp.groundMult : 1.0,
+        armorBonus: bp ? bp.armorBonus : 0.0,
+        biteMult: bp ? bp.biteMult : 1.0,
+        breathMult: (bp ? bp.breathMult : 1.0) * (asc && asc.id === 'SHADOW' ? 1.35 : 1.0),
+        manaRegenMult: bp ? bp.manaRegenMult : 1.0,
+        stealthBonus: (bp && bp.id === 'LINDWORM' ? 0.25 : 0) + (asc && asc.id === 'SHADOW' ? 0.35 : 0),
+        bleedImmune: !!(asc && asc.id === 'DRACOLICH'),
+        extraShades: (bp ? bp.extraShades : 0) + (asc && asc.id === 'DRACOLICH' ? 3 : 0)
+    };
+}
+
+function applyDragonAppearance() {
+    const colProf = getDragonColorProfile();
+    const mods = getDragonBodyModifiers();
+    Player.maxShades = 5 + mods.extraShades;
 
     // Material Sheen Engine: apply metallic sheen if scale/belly armor plates are equipped
     const plateMatKey = Player.armor.head.mat || Player.armor.lwing.mat || Player.armor.rwing.mat || Player.armor.core.mat;
     if (plateMatKey && typeof MATERIAL_PROPS !== 'undefined' && MATERIAL_PROPS[plateMatKey]) {
         const mp = MATERIAL_PROPS[plateMatKey];
-        const blendedCol = new THREE.Color(lin.color).lerp(new THREE.Color(mp.color), 0.65);
+        const blendedCol = new THREE.Color(colProf.color).lerp(new THREE.Color(mp.color), 0.65);
         dragonRefs.scaleMat.color.copy(blendedCol);
-        dragonRefs.scaleMat.metalness = mp.metalness;
+        dragonRefs.scaleMat.metalness = Math.max(colProf.metalness || 0.18, mp.metalness);
         dragonRefs.scaleMat.roughness = mp.roughness;
         dragonRefs.scaleMat.clearcoat = 0.7;
     } else {
-        dragonRefs.scaleMat.color.setHex(lin.color);
-        dragonRefs.scaleMat.metalness = 0.18;
-        dragonRefs.scaleMat.roughness = 0.55;
-        dragonRefs.scaleMat.clearcoat = 0.2;
+        dragonRefs.scaleMat.color.setHex(colProf.color);
+        dragonRefs.scaleMat.metalness = colProf.metalness !== undefined ? colProf.metalness : 0.18;
+        dragonRefs.scaleMat.roughness = colProf.roughness !== undefined ? colProf.roughness : 0.55;
+        dragonRefs.scaleMat.clearcoat = (colProf.metalness || 0) > 0.4 ? 0.65 : 0.2;
     }
 
     const bellyPlateKey = Player.armor.core.mat;
@@ -293,14 +331,18 @@ function applyDragonAppearance() {
         dragonRefs.bellyMat.emissive.setHex(bellyPlateKey === 'ARCANE' ? 0x7e22ce : 0x92400e);
         dragonRefs.bellyMat.emissiveIntensity = Player.isManifested ? 1.15 : 0.45;
     } else {
-        dragonRefs.bellyMat.color.setHex(lin.accent);
+        dragonRefs.bellyMat.color.setHex(colProf.accent);
         dragonRefs.bellyMat.metalness = 0.2;
         dragonRefs.bellyMat.roughness = 0.45;
         dragonRefs.bellyMat.emissive.setHex(0x7c2d12);
         dragonRefs.bellyMat.emissiveIntensity = Player.isManifested ? 1.15 : 0.25;
     }
 
-    dragonRefs.wingMat.color.setHex(lin.color);
+    dragonRefs.wingMat.color.setHex(colProf.color);
+    const hideProceduralWings = ['DRAKE', 'LINDWORM', 'GUIVRE', 'LUNG', 'HYDRA'].includes((Player.evolution && Player.evolution.bodyPlan) || '');
+    if (dragonRefs.wingL && dragonRefs.wingL.pivot) dragonRefs.wingL.pivot.visible = !hideProceduralWings;
+    if (dragonRefs.wingR && dragonRefs.wingR.pivot) dragonRefs.wingR.pivot.visible = !hideProceduralWings;
+
     if (dragonRefs.customGlbMesh) {
         const customCol = dragonRefs.scaleMat.color.getHex();
         dragonRefs.customGlbMesh.traverse(n => {
@@ -322,12 +364,15 @@ function applyDragonAppearance() {
         SoundFX.playMilestone();
         logEvent(`🔥 EVOLVED TO ${STAGES[stIdx].name.toUpperCase()}! (+1 Evo Pt)`, 'text-amber-300 font-bold');
         spawnFloatingText(Player.x, Player.y + 3, Player.z, STAGES[stIdx].name, '#fbbf24');
+        if (stIdx === 1 && Player.evolution && Player.evolution.bodyPlan === 'PROTO') {
+            logEvent('🧬 STAGE II REACHED! Open Evolution [M] to choose your permanent Folklore Body Plan!', 'text-purple-300 font-bold');
+        }
         if (stIdx >= 1 && Player.questIndex === 2) completeQuest();
     } else {
         Player.stageIdx = stIdx;
     }
 
-    // Automatically swap to per-stage .glb model if uploaded in Asset Forge
+    // Automatically swap to per-species/tier .glb model if uploaded in Asset Forge
     if (typeof AssetForge !== 'undefined') {
         const wantedSlot = AssetForge.getActiveDragonSlot();
         if (wantedSlot !== dragonRefs.activeDragonSlotId) {

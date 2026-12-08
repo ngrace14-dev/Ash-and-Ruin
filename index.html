@@ -447,6 +447,24 @@
                 </div>
             </div>
 
+            <!-- 0A. Folklore Body Plan (Unlocks Stage II+ / Swaps Meshy Species Tier .GLBs) -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">🐉 Folklore Body Plan (Stage II+ Species Morphology)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" id="evo-bodyplan-grid"></div>
+            </div>
+
+            <!-- 0B. 13 D&D Bloodlines (Tints Pale Ash-Ivory Meshy .GLB Scales) -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">🎨 13 D&D Bloodlines (Chromatic / Metallic / Gem Tint & Sheen)</h3>
+                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-1.5" id="evo-bloodline-grid"></div>
+            </div>
+
+            <!-- 0C. Forbidden Stage V+ Mortality Overrides -->
+            <div class="mt-4">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-red-300 mb-2">💀 Forbidden Stage V+ Ascensions (Undead & Umbral Overrides)</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="evo-ascension-grid"></div>
+            </div>
+
             <!-- 1. Elemental Soul Lineage -->
             <div class="mt-4">
                 <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">1. Elemental Breath Lineage (Free Switch While Resting)</h3>
@@ -555,6 +573,7 @@
                     <p class="text-xs text-slate-300 mt-0.5">Drop rigged or static Meshy .glb files onto any slot. Export <code class="text-purple-300">asset_manifest.js</code> to hardcode across all devices, or remove any slot anytime.</p>
                 </div>
                 <div class="flex items-center gap-1.5">
+                    <span id="asset-forge-counter" class="text-[10px] font-bold px-2 py-1 rounded bg-purple-950/70 border border-purple-500/40 text-purple-200">0/47</span>
                     <button id="btn-export-manifest" class="action-btn rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-amber-300" title="Download js/asset_manifest.js to hardcode your loaded models into the repo">
                         ⬇️ Export Manifest
                     </button>
@@ -564,7 +583,8 @@
                     <button id="btn-close-assets" class="action-btn rounded-lg px-2.5 py-1 text-sm font-bold text-slate-300">✕</button>
                 </div>
             </div>
-            <div id="asset-forge-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4"></div>
+            <div id="asset-forge-tabs" class="flex flex-wrap gap-1.5 mt-3"></div>
+            <div id="asset-forge-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3"></div>
         </div>
     </div>
 

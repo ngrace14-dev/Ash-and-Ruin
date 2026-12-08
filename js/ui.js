@@ -155,7 +155,8 @@ function updateHUD() {
     setMeter('hunger', Player.hunger);
     setMeter('thirst', Player.thirst);
 
-    document.getElementById('lbl-fly').textContent = Player.isFlying ? 'Flap' : (STAGES[Player.stageIdx].canTrueFly ? 'Fly' : 'Leap');
+    const flyMods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { canFly: true };
+    document.getElementById('lbl-fly').textContent = Player.isFlying ? 'Flap' : ((STAGES[Player.stageIdx].canTrueFly && flyMods.canFly) ? 'Fly' : 'Leap');
     const nearLake = Math.hypot(Player.x, Player.z - 12) < 48 && Player.y < WATER_LEVEL + 2.5;
     document.getElementById('lbl-interact').textContent = nearLake && (!nearestInspectedTarget || !nearestInspectedTarget.isCarcass) ? 'Drink' : 'Feast';
 
@@ -330,6 +331,105 @@ function renderEvolutionModal() {
         ? '✅ Resting / At Ashcrag Nest: You may splice and equip mutations freely!'
         : '⚠️ You must Rest [R] on the ground (or return to Ashcrag Nest) to change mutations!';
     note.className = `text-xs mt-0.5 ${canMutate ? 'text-emerald-300' : 'text-amber-300'}`;
+
+    // 0A. Folklore Body Plan Grid
+    const bpGrid = document.getElementById('evo-bodyplan-grid');
+    if (bpGrid && typeof BODY_PLANS !== 'undefined') {
+        bpGrid.innerHTML = '';
+        const stageUnlocked = Player.stageIdx >= 1;
+        BODY_PLANS.forEach(bp => {
+            const active = Player.evolution && Player.evolution.bodyPlan === bp.id;
+            const card = document.createElement('button');
+            card.className = `text-left rounded-xl p-2.5 border transition ${active ? 'bg-purple-500/20 border-purple-400' : 'bg-slate-900/80 border-slate-700 hover:border-purple-500/50'} ${!stageUnlocked ? 'opacity-60' : ''}`;
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-1">
+                    <span class="font-cinzel font-bold text-[11px] text-white truncate">${bp.icon} ${bp.name}</span>
+                    ${active ? '<span class="text-[9px] font-bold text-purple-300 shrink-0">ACTIVE</span>' : ''}
+                </div>
+                <div class="text-[9px] text-amber-200/80 mt-0.5">${bp.limbs}</div>
+                <p class="text-[10px] text-slate-300 mt-1 leading-snug">${bp.desc}</p>
+            `;
+            card.onclick = () => {
+                if (!stageUnlocked) {
+                    logEvent('🔒 Reach Stage II (20% Maturity) to evolve into a Folklore Body Plan!', 'text-amber-300');
+                    return;
+                }
+                if (!canMutate) return;
+                Player.evolution.bodyPlan = bp.id;
+                applyDragonAppearance();
+                if (typeof AssetForge !== 'undefined') AssetForge.hotSwapLiveModels('dragon_player');
+                SoundFX.playMilestone();
+                logEvent(`🐉 Morphed Body Plan: ${bp.name}!`, 'text-purple-300 font-bold');
+                renderEvolutionModal();
+            };
+            bpGrid.appendChild(card);
+        });
+    }
+
+    // 0B. 13 D&D Bloodlines Grid
+    const blGrid = document.getElementById('evo-bloodline-grid');
+    if (blGrid && typeof BLOODLINES !== 'undefined') {
+        blGrid.innerHTML = '';
+        BLOODLINES.forEach(bl => {
+            const active = Player.evolution && Player.evolution.bloodline === bl.id;
+            const hexStr = '#' + bl.color.toString(16).padStart(6, '0');
+            const card = document.createElement('button');
+            card.className = `text-left rounded-lg p-2 border transition ${active ? 'bg-sky-500/20 border-sky-400' : 'bg-slate-900/80 border-slate-700 hover:border-sky-500/50'}`;
+            card.title = bl.desc;
+            card.innerHTML = `
+                <div class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full border border-white/40 shrink-0" style="background:${hexStr}"></span>
+                    <span class="font-cinzel font-bold text-[10px] text-white truncate">${bl.name}</span>
+                </div>
+                <div class="text-[9px] text-slate-400 mt-0.5 flex justify-between">
+                    <span>${bl.group}</span>
+                    ${active ? '<span class="text-sky-300 font-bold">ACTIVE</span>' : ''}
+                </div>
+            `;
+            card.onclick = () => {
+                if (!canMutate) return;
+                Player.evolution.bloodline = bl.id;
+                Player.lineage = bl.lineageMap;
+                applyDragonAppearance();
+                SoundFX.playMilestone();
+                logEvent(`🎨 Bloodline Awakened: ${bl.name}!`, 'text-sky-300 font-bold');
+                renderEvolutionModal();
+            };
+            blGrid.appendChild(card);
+        });
+    }
+
+    // 0C. Forbidden Stage V+ Ascensions
+    const ascGrid = document.getElementById('evo-ascension-grid');
+    if (ascGrid && typeof ASCENSIONS !== 'undefined') {
+        ascGrid.innerHTML = '';
+        const ascUnlocked = Player.stageIdx >= 4;
+        ASCENSIONS.forEach(asc => {
+            const active = Player.evolution && Player.evolution.ascension === asc.id;
+            const card = document.createElement('button');
+            card.className = `text-left rounded-xl p-2.5 border transition ${active ? 'bg-red-500/20 border-red-400' : 'bg-slate-900/80 border-slate-700 hover:border-red-500/50'} ${!ascUnlocked ? 'opacity-55' : ''}`;
+            card.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="font-cinzel font-bold text-xs text-red-200">${asc.icon} ${asc.name}</span>
+                    <span class="text-[9px] font-bold ${active ? 'text-red-300' : 'text-slate-400'}">${active ? 'ASCENDED' : (ascUnlocked ? 'FORGE' : 'STAGE V+')}</span>
+                </div>
+                <p class="text-[10px] text-slate-300 mt-1">${asc.desc}</p>
+            `;
+            card.onclick = () => {
+                if (!ascUnlocked) {
+                    logEvent('🔒 Requires Stage V: Calamity (95%+ Maturity) for Forbidden Ascension!', 'text-red-300');
+                    return;
+                }
+                if (!canMutate) return;
+                Player.evolution.ascension = active ? null : asc.id;
+                applyDragonAppearance();
+                if (typeof AssetForge !== 'undefined') AssetForge.hotSwapLiveModels('dragon_player');
+                SoundFX.playMilestone();
+                renderEvolutionModal();
+            };
+            ascGrid.appendChild(card);
+        });
+    }
 
     const linGrid = document.getElementById('evo-lineage-grid');
     linGrid.innerHTML = '';
@@ -700,12 +800,42 @@ function toggleFactionsModal() {
     }
 }
 
+let assetForgeCategory = 'all';
+
 function renderAssetForgeModal() {
     const list = document.getElementById('asset-forge-list');
+    const tabsEl = document.getElementById('asset-forge-tabs');
+    const counterEl = document.getElementById('asset-forge-counter');
     if (!list || typeof ASSET_SLOTS === 'undefined') return;
-    list.innerHTML = '';
 
-    ASSET_SLOTS.forEach(slot => {
+    const loadedCount = ASSET_SLOTS.filter(s => !!AssetForge.cache[s.id]).length;
+    if (counterEl) counterEl.textContent = `${loadedCount}/${ASSET_SLOTS.length} Loaded`;
+
+    if (tabsEl) {
+        tabsEl.innerHTML = '';
+        const cats = [
+            { id: 'all',       label: `All (${ASSET_SLOTS.length})` },
+            { id: 'core',      label: 'Egg & Proto' },
+            { id: 'dragon',    label: '8 Dragon Species (24)' },
+            { id: 'ascension', label: 'Ascensions & Legacy' },
+            { id: 'npc',       label: 'NPCs & Fauna' }
+        ];
+        cats.forEach(c => {
+            const btn = document.createElement('button');
+            const active = assetForgeCategory === c.id;
+            btn.className = `px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${active ? 'bg-purple-500/25 border-purple-400 text-purple-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-purple-500/40'}`;
+            btn.textContent = c.label;
+            btn.onclick = () => { assetForgeCategory = c.id; renderAssetForgeModal(); };
+            tabsEl.appendChild(btn);
+        });
+    }
+
+    list.innerHTML = '';
+    const filteredSlots = assetForgeCategory === 'all'
+        ? ASSET_SLOTS
+        : ASSET_SLOTS.filter(s => s.category === assetForgeCategory);
+
+    filteredSlots.forEach(slot => {
         const loaded = AssetForge.cache[slot.id];
         const card = document.createElement('div');
         card.className = `bg-slate-900/85 border rounded-xl p-3 transition ${loaded ? 'border-purple-400/70' : 'border-slate-800 hover:border-purple-500/40'}`;

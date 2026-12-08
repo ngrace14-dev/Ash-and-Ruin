@@ -143,9 +143,10 @@ function updatePlayer(dt) {
                 Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + healAmt);
             }
         }
+        const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { manaRegenMult: 1.0 };
         const stamRegenMult = wellWarmed ? 1.25 : (coldStiffened ? 0.85 : 1.0);
         Player.stamina = Math.min(Player.maxStamina, Player.stamina + 28 * stamRegenMult * dt);
-        Player.mana = Math.min(Player.maxMana, Player.mana + 22 * hoardBonus * stamRegenMult * dt);
+        Player.mana = Math.min(Player.maxMana, Player.mana + 22 * hoardBonus * stamRegenMult * mods.manaRegenMult * dt);
     } else {
         if (Player.stageIdx < 3 && Player.hunger > 25 && Player.thirst > 25) {
             const passiveMult = getDietStatus().healMult * (!Player.isManifested ? 1.2 : 1.0);
@@ -154,8 +155,9 @@ function updatePlayer(dt) {
             }
         }
         if (!Player.isManifested) {
+            const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { manaRegenMult: 1.0 };
             const warmManaMult = wellWarmed ? 1.25 : 1.0;
-            Player.mana = Math.min(Player.maxMana, Player.mana + 8.5 * warmManaMult * dt);
+            Player.mana = Math.min(Player.maxMana, Player.mana + 8.5 * warmManaMult * mods.manaRegenMult * dt);
         }
     }
 
@@ -173,12 +175,13 @@ function updatePlayer(dt) {
     const inputMag = Math.min(1, Math.hypot(moveFwd, moveSide));
     if (inputMag > 0.08 && Player.isResting) Player.isResting = false;
 
+    const modsMove = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { flightMult: 1.0, groundMult: 1.0 };
     const sprinting = (Keys['ShiftLeft'] || Keys['ShiftRight'] || TouchInput.sprint) && Player.stamina > 3;
     const wingSkillBonus = 1 + (Player.skills.wings - 1) * 0.025;
     const zephyrBonus = Player.equippedHide === 'skymembrane' ? 1.30 : 1.0;
     const clawPenalty = Player.parts.claws < Player.maxPartHp * 0.25 && !Player.isFlying ? 0.6 : 1.0;
 
-    let baseSpeed = Player.isFlying ? (16.5 * zephyrBonus) : (Player.isCrouching ? 5.6 : 9.5);
+    let baseSpeed = Player.isFlying ? (16.5 * zephyrBonus * modsMove.flightMult) : ((Player.isCrouching ? 5.6 : 9.5) * modsMove.groundMult);
     baseSpeed *= wingSkillBonus * clawPenalty * getActiveShadeAuraBonuses().speedMult * (1 - getArmorWeightPenalty());
     if (sprinting && inputMag > 0.1) {
         baseSpeed *= 1.48;
