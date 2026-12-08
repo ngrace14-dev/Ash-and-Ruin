@@ -717,7 +717,10 @@ function renderAssetForgeModal() {
                 ? '<span class="text-amber-300 font-semibold">[Manifest]</span>'
                 : '<span class="text-sky-300 font-semibold">[Local]</span>';
             const clipCount = loaded.animations ? loaded.animations.length : 0;
-            subline = `${srcBadge} ${loaded.fileName}${clipCount > 0 ? ` • 🦴 ${clipCount} clip(s)` : ''}`;
+            let rigCount = 0;
+            if (loaded.gltfScene) loaded.gltfScene.traverse(n => { if (n.isBone) rigCount++; });
+            const rigLabel = clipCount > 0 ? ` • 🦴 ${clipCount} clip(s)` : (rigCount > 0 ? ` • 🦴 Simple Rig (${rigCount} bones, Auto-Animated)` : '');
+            subline = `${srcBadge} ${loaded.fileName}${rigLabel}`;
             if (clipCount > 0) {
                 const opts = loaded.animations.map((c, idx) =>
                     `<option value="${idx}" ${(loaded.defaultClipIdx || 0) === idx ? 'selected' : ''}>${c.name || `Clip ${idx + 1}`}</option>`

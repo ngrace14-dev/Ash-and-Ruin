@@ -373,6 +373,17 @@ function animateDragonRig(dt, moveMag, sprinting) {
         return;
     }
 
+    if (dragonRefs.customGlbMesh && typeof RigAnimator !== 'undefined') {
+        RigAnimator.update(dragonRefs.customGlbMesh, {
+            moveMag,
+            isFlying: Player.isFlying,
+            isAttacking: Player.animAttackTimer > 0 || Player.animBreathTimer > 0,
+            isResting: Player.isResting,
+            isComa: Player.isComa,
+            isSprinting: sprinting
+        }, dt, 0);
+    }
+
     const br = dragonRefs.bodyRoot;
     if (Player.isComa) {
         br.rotation.z = THREE.MathUtils.lerp(br.rotation.z, 1.35, dt * 6);

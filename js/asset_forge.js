@@ -27,6 +27,185 @@ const ASSET_SLOTS = [
 const activeMixers = [];
 const REMOVED_MANIFEST_KEY = 'sor_removed_manifest_slots';
 
+const RigAnimator = {
+    analyzeSkeleton(root, box, size, isDragon) {
+        const rig = {
+            hips: [], spine: [], neck: [], head: [], jaw: [],
+            wingsL: [], wingsR: [], armsL: [], armsR: [],
+            legsL: [], legsR: [], tail: [], allBones: []
+        };
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+
+        root.updateMatrixWorld(true);
+        const wp = new THREE.Vector3();
+
+        root.traverse((node) => {
+            if (!node.isBone) return;
+            node.userData.restRot = node.rotation.clone();
+            node.userData.restPos = node.position.clone();
+            rig.allBones.push(node);
+
+            const n = (node.name || '').toLowerCase();
+            const isLeft = /(\bleft|\bl_|_l\b|\.l\b|left|mixamorigleft)/.test(n);
+            const isRight = /(\bright|\br_|_r\b|\.r\b|right|mixamorigright)/.test(n);
+
+            if (/jaw|mandible|mouth/.test(n)) { rig.jaw.push(node); return; }
+            if (/head/.test(n)) { rig.head.push(node); return; }
+            if (/neck/.test(n)) { rig.neck.push(node); return; }
+            if (/tail/.test(n)) { rig.tail.push(node); return; }
+            if (/wing|pinion|membrane/.test(n)) {
+                if (isRight) rig.wingsR.push(node);
+                else rig.wingsL.push(node);
+                return;
+            }
+            if (/thigh|calf|shin|foot|toe|knee|upleg|leg/.test(n) && !/hips|pelvis/.test(n)) {
+                if (isRight) rig.legsR.push(node);
+                else rig.legsL.push(node);
+                return;
+            }
+            if (/arm|shoulder|forearm|hand|clavicle/.test(n)) {
+                if (isRight) rig.armsR.push(node);
+                else rig.armsL.push(node);
+                return;
+            }
+            if (/hips|pelvis|root/.test(n)) { rig.hips.push(node); return; }
+            if (/spine|torso|chest|back/.test(n)) { rig.spine.push(node); return; }
+
+            // Spatial fallback for unnamed simple-rigged bones (e.g. Bone_001)
+            node.getWorldPosition(wp);
+            const dx = wp.x - center.x;
+            const dy = wp.y - box.min.y;
+            const dz = wp.z - center.z;
+            if (isDragon && Math.abs(dx) > size.x * 0.24 && dy > size.y * 0.35) {
+                if (dx >= 0) rig.wingsL.push(node);
+                else rig.wingsR.push(node);
+            } else if (isDragon && dz < -size.z * 0.22) {
+                rig.tail.push(node);
+            } else if (dy > size.y * 0.72) {
+                rig.head.push(node);
+            } else if (dy < size.y * 0.38 && Math.abs(dx) > size.x * 0.06) {
+                if (dx >= 0) rig.legsL.push(node);
+                else rig.legsR.push(node);
+            } else {
+                rig.spine.push(node);
+            }
+        });
+
+        return rig;
+    },
+    mapClipRoles(animations, mixer) {
+        const actions = {};
+        const roles = { idle: null, move: null, fly: null, attack: null, all: [] };
+        animations.forEach((clip, idx) => {
+            const action = mixer.clipAction(clip);
+            const name = clip.name || `clip_${idx}`;
+            actions[name] = action;
+            roles.all.push(action);
+            const ln = name.toLowerCase();
+            if (!roles.idle && /idle|breath|stand|rest/.test(ln)) roles.idle = action;
+            if (!roles.move && /walk|run|jog|sprint|locomotion|move/.test(ln)) roles.move = action;
+            if (!roles.fly && /fly|glide|wing|soar/.test(ln)) roles.fly = action;
+            if (!roles.attack && /attack|bite|slash|hit|strike|roar|chomp/.test(ln)) roles.attack = action;
+        });
+        return { actions, roles };
+    },
+
+    update(wrapper, state, dt, seed = 0) {
+        if (!wrapper || !wrapper.userData) return;
+        const t = performance.now() * 0.001 + seed;
+        const moveMag = state.moveMag || 0;
+        const isFlying = !!state.isFlying;
+        const isAttacking = !!state.isAttacking;
+        const isResting = !!state.isResting;
+        const isComa = !!state.isComa;
+        const isSprinting = !!state.isSprinting;
+
+        const roles = wrapper.userData.clipRoles;
+        if (roles && roles.all.length > 1) {
+            let desired = roles.idle || wrapper.userData.activeAction;
+            if (isAttacking && roles.attack) desired = roles.attack;
+            else if (isFlying && roles.fly) desired = roles.fly;
+            else if (moveMag > 0.08 && roles.move) desired = roles.move;
+
+            if (desired && desired !== wrapper.userData.activeAction) {
+                const prev = wrapper.userData.activeAction;
+                desired.reset().fadeIn(0.18).play();
+                if (prev) prev.fadeOut(0.18);
+                wrapper.userData.activeAction = desired;
+            }
+        }
+
+        const rig = wrapper.userData.rig;
+        const hasMultiClips = roles && roles.all.length > 1;
+        if (!rig || rig.allBones.length === 0 || hasMultiClips) return;
+
+        const strideSpeed = isSprinting ? 13 : 8.5;
+        const stride = Math.sin(t * strideSpeed) * Math.min(1, moveMag);
+
+        rig.spine.forEach((b, idx) => {
+            const rr = b.userData.restRot;
+            const breath = Math.sin(t * 2.4 + idx) * 0.03;
+            const restCurl = isResting ? 0.14 : (isComa ? 0.25 : 0);
+            b.rotation.x = rr.x + breath + restCurl + (isAttacking ? 0.12 : 0);
+            b.rotation.y = rr.y + Math.sin(t * 2.0) * 0.03 * moveMag;
+        });
+
+        rig.neck.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = rr.x + (isAttacking ? 0.28 : (isResting ? 0.25 : Math.sin(t * 2.2) * 0.04));
+        });
+
+        rig.head.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = rr.x + (isAttacking ? -0.18 : Math.sin(t * 1.8) * 0.05);
+            b.rotation.y = rr.y + Math.sin(t * 1.3) * 0.08 * (1 - moveMag);
+        });
+
+        rig.jaw.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = THREE.MathUtils.lerp(b.rotation.x, rr.x + (isAttacking ? 0.55 : 0.04), dt * 14);
+        });
+
+        rig.wingsL.forEach((b, idx) => {
+            const rr = b.userData.restRot;
+            const flap = isFlying ? Math.sin(t * (isSprinting ? 9.5 : 6.5) - idx * 0.3) * 0.52 : (isResting ? -0.45 : 0.08 + Math.sin(t * 2.0) * 0.04);
+            b.rotation.z = rr.z + flap;
+        });
+
+        rig.wingsR.forEach((b, idx) => {
+            const rr = b.userData.restRot;
+            const flap = isFlying ? Math.sin(t * (isSprinting ? 9.5 : 6.5) - idx * 0.3) * 0.52 : (isResting ? -0.45 : 0.08 + Math.sin(t * 2.0) * 0.04);
+            b.rotation.z = rr.z - flap;
+        });
+
+        rig.legsL.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = rr.x + (isFlying ? -0.45 : stride * 0.55);
+        });
+
+        rig.legsR.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = rr.x + (isFlying ? -0.45 : -stride * 0.55);
+        });
+
+        rig.armsL.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = rr.x - stride * 0.45;
+        });
+
+        rig.armsR.forEach((b) => {
+            const rr = b.userData.restRot;
+            b.rotation.x = rr.x + (isAttacking ? -1.15 : stride * 0.45);
+        });
+
+        rig.tail.forEach((b, idx) => {
+            const rr = b.userData.restRot;
+            b.rotation.y = rr.y + Math.sin(t * 4.0 - idx * 0.6) * (0.15 + moveMag * 0.14);
+        });
+    }
+};
+
 const AssetForge = {
     db: null,
     cache: {},      // slotId -> { gltfScene, animations, fileName, rotY, defaultClipIdx, source, buffer }
@@ -232,18 +411,21 @@ const AssetForge = {
             }
         });
 
+        const rig = RigAnimator.analyzeSkeleton(clone, box, size, slotMeta.isDragon);
+        wrapper.userData.rig = rig;
+
         if (hasClips) {
             const mixer = new THREE.AnimationMixer(clone);
             const clipIdx = Math.min(entry.animations.length - 1, entry.defaultClipIdx || 0);
-            const actions = {};
-            entry.animations.forEach((clip, idx) => {
-                actions[clip.name || `clip_${idx}`] = mixer.clipAction(clip);
-            });
+            const { actions, roles } = RigAnimator.mapClipRoles(entry.animations, mixer);
             const defClip = entry.animations[clipIdx];
-            if (defClip) mixer.clipAction(defClip).play();
+            const defAction = defClip ? mixer.clipAction(defClip) : null;
+            if (defAction) defAction.play();
             activeMixers.push(mixer);
             wrapper.userData.mixer = mixer;
             wrapper.userData.actions = actions;
+            wrapper.userData.clipRoles = roles;
+            wrapper.userData.activeAction = defAction;
         }
         wrapper.userData.hasSkinned = hasSkinned;
 

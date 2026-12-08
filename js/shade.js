@@ -366,6 +366,16 @@ function updateSoulEchoesAndShades(dt) {
         s.y = s.typeKey === 'WYVERN' ? gy + 1.4 + Math.sin(t * 4 + i) * 0.5 : gy;
         s.mesh.position.set(s.x, s.y, s.z);
         s.mesh.rotation.y = s.yaw;
+        if (typeof RigAnimator !== 'undefined' && s.mesh.userData && (s.mesh.userData.rig || s.mesh.userData.clipRoles)) {
+            RigAnimator.update(s.mesh, {
+                moveMag: target || distGoal > 1.5 ? 0.9 : 0,
+                isFlying: s.typeKey === 'WYVERN',
+                isAttacking: s.attackCd > 0.75,
+                isResting: false,
+                isComa: false,
+                isSprinting: false
+            }, dt, i * 2.1);
+        }
 
         if (s.hp <= 0) {
             if (style.alignment === 'EVIL') {

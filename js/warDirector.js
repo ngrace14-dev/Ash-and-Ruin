@@ -120,6 +120,7 @@ function spawnNPC(typeKey, x, z, patrolX = x, patrolZ = z, extra = {}) {
         squadTag: extra.squadTag || null,
         wanderAngle: Math.random() * Math.PI * 2,
         attackCd: 0,
+        animAttackTimer: 0,
         stunTimer: 0,
         burnTimer: 0,
         chillTimer: 0,
@@ -402,7 +403,9 @@ function updateEntitiesAndCombat(dt) {
 
     for (let i = entities.length - 1; i >= 0; i--) {
         const e = entities[i];
+        const prevX = e.x, prevZ = e.z;
         e.attackCd = Math.max(0, e.attackCd - dt);
+        e.animAttackTimer = Math.max(0, (e.animAttackTimer || 0) - dt);
         e.stunTimer = Math.max(0, e.stunTimer - dt);
         e.chillTimer = Math.max(0, e.chillTimer - dt);
         e.moraleBuff = Math.max(0, e.moraleBuff - dt);
@@ -557,6 +560,7 @@ function updateEntitiesAndCombat(dt) {
                     }
                 } else if (e.attackCd <= 0) {
                     e.attackCd = e.behavior === 'RANGED' ? 1.85 : 1.25;
+                    e.animAttackTimer = 0.45;
                     if (e.behavior === 'RANGED') {
                         const dx = target.x - e.x;
                         const dy = (target.y + 1.0) - (e.y + 1.5);
@@ -612,6 +616,17 @@ function updateEntitiesAndCombat(dt) {
         e.y = e.typeKey === 'WYVERN' ? gy + Math.sin(performance.now() * 0.004 + i) * 0.8 + 1.2 : gy;
         e.mesh.position.set(e.x, e.y, e.z);
         e.mesh.rotation.y = e.yaw;
+        if (typeof RigAnimator !== 'undefined' && e.mesh.userData && (e.mesh.userData.rig || e.mesh.userData.clipRoles)) {
+            const stepDist = Math.hypot(e.x - prevX, e.z - prevZ);
+            RigAnimator.update(e.mesh, {
+                moveMag: Math.min(1, stepDist / Math.max(0.001, e.speed * dt)),
+                isFlying: e.typeKey === 'WYVERN',
+                isAttacking: (e.animAttackTimer || 0) > 0,
+                isResting: false,
+                isComa: false,
+                isSprinting: false
+            }, dt, i * 1.7);
+        }
     }
 
     for (let i = carcasses.length - 1; i >= 0; i--) {
