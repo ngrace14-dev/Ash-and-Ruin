@@ -44,6 +44,45 @@ function updateHUD() {
     const mythEl = document.getElementById('hud-mythos-tag');
     if (mythEl) mythEl.textContent = Player.generation > 1 ? `${getMythosTitle()} • Gen ${Player.generation}` : getMythosTitle();
 
+    const formEl = document.getElementById('hud-form-badge');
+    if (formEl) {
+        if (Player.isManifested) {
+            formEl.textContent = '✨ Deity Form';
+            formEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/60';
+        } else if (Player.isCrouching) {
+            formEl.textContent = '🐾 Stealth Crouch';
+            formEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        } else {
+            formEl.textContent = '🐾 Feral Form';
+            formEl.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700';
+        }
+    }
+
+    const dietEl = document.getElementById('hud-diet-tag');
+    if (dietEl) {
+        const dSt = getDietStatus();
+        dietEl.textContent = `P:${Math.round(Player.diet.protein)} V:${Math.round(Player.diet.vitality)} E:${Math.round(Player.diet.essence)} • ${dSt.label}`;
+        dietEl.className = `text-[10px] mt-1 ${dSt.css}`;
+    }
+
+    const thermEl = document.getElementById('hud-thermal-tag');
+    if (thermEl) {
+        const warmPct = Math.round(Player.thermalComfort * 100);
+        const mobileBelly = Player.armor.core.mat && Player.armor.core.buffer > 0;
+        if (mobileBelly) {
+            thermEl.textContent = `🔥 Mobile Belly Warmth ${warmPct}% (${MATERIAL_PROPS[Player.armor.core.mat].name})`;
+            thermEl.className = 'text-[10px] font-semibold text-amber-300 mt-0.5';
+        } else if (Math.hypot(Player.x + 175, Player.z + 175) < 36) {
+            thermEl.textContent = warmPct >= 80
+                ? `🔥 Well-Warmed Den (${warmPct}%)`
+                : `❄️ Cold-Stiffened Den (${warmPct}% — Need More Gold!)`;
+            thermEl.className = `text-[10px] font-semibold mt-0.5 ${warmPct >= 80 ? 'text-amber-300' : 'text-sky-300'}`;
+        } else {
+            thermEl.textContent = `Metals: ⚙️${Player.metals.steel} 🔮${Player.metals.arcane} 🪨${Player.metals.obsidian}`;
+            thermEl.className = 'text-[10px] text-slate-400 mt-0.5';
+        }
+    }
+
     const pct = (Player.growth * 100).toFixed(1) + '%';
     document.getElementById('hud-growth-pct').textContent = Player.growthCap > 1.0 ? `${pct} / ${Math.round(Player.growthCap * 100)}%` : pct;
     document.getElementById('hud-growth-bar').style.width = `${Math.min(100, (Player.growth / Player.growthCap) * 100)}%`;
@@ -61,10 +100,12 @@ function updateHUD() {
     partsList.forEach(p => {
         const val = Math.round(Player.parts[p]);
         const ratio = Math.max(0, Math.min(100, (Player.parts[p] / Player.maxPartHp) * 100));
-        document.getElementById(`hp-txt-${p}`).textContent = val;
+        const plate = Player.armor[p];
+        const bufTxt = (plate && plate.buffer > 0) ? ` +${Math.round(plate.buffer)}🛡️` : '';
+        document.getElementById(`hp-txt-${p}`).textContent = `${val}${bufTxt}`;
         const bar = document.getElementById(`hp-bar-${p}`);
         bar.style.width = `${ratio}%`;
-        bar.className = `h-full transition-all ${ratio < 25 ? 'bg-red-500' : ratio < 60 ? 'bg-amber-400' : 'bg-emerald-500'}`;
+        bar.className = `h-full transition-all ${plate && plate.buffer > 0 ? 'bg-amber-300' : (ratio < 25 ? 'bg-red-500' : ratio < 60 ? 'bg-amber-400' : 'bg-emerald-500')}`;
     });
 
     const bleedTag = document.getElementById('hud-bleed-tag');
@@ -76,6 +117,27 @@ function updateHUD() {
         bleedTag.classList.remove('hidden');
     } else {
         bleedTag.classList.add('hidden');
+    }
+
+    const hbEl = document.getElementById('hud-heartbeat');
+    if (hbEl) {
+        const sov = typeof getSovereignEntity === 'function' ? getSovereignEntity() : null;
+        if (Player.sovereign.bonded && sov) {
+            const hpPct = Math.round((sov.hp / sov.maxHp) * 100);
+            hbEl.classList.remove('hidden');
+            if (Player.sovereign.independent) {
+                hbEl.textContent = `⚔️ SUCCESSOR HUNTING (${hpPct}% HP)`;
+                hbEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600/35 text-red-200 border border-red-500/60 animate-pulse';
+            } else if (hpPct < 35) {
+                hbEl.textContent = `💓 SOVEREIGN CRITICAL (${hpPct}% HP!)`;
+                hbEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600/35 text-red-200 border border-red-500/60 animate-pulse';
+            } else {
+                hbEl.textContent = `💓 Brand: ${hpPct}% HP • Loath ${Player.sovereign.loathing}%`;
+                hbEl.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900 text-amber-200 border border-amber-500/30';
+            }
+        } else {
+            hbEl.classList.add('hidden');
+        }
     }
 
     document.getElementById('sk-tough').textContent = Player.skills.toughness.toFixed(1);
@@ -192,10 +254,13 @@ function renderMinimap() {
         }
     });
 
-    ctx.fillStyle = '#fda4af';
+    ctx.fillStyle = Player.scentTimer > 0 ? '#fb7185' : '#fda4af';
     carcasses.forEach(c => {
         const mx = toMapX(c.x), my = toMapY(c.z);
-        if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+        if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) {
+            const sz = Player.scentTimer > 0 ? 4.5 : 3;
+            ctx.fillRect(mx - sz / 2, my - sz / 2, sz, sz);
+        }
     });
 
     const shadeStyle = getShadeStyle();
@@ -220,6 +285,15 @@ function renderMinimap() {
     entities.forEach(e => {
         const mx = toMapX(e.x), my = toMapY(e.z);
         if (mx < 3 || mx > w - 3 || my < 3 || my > h - 3) return;
+        if (e.behavior === 'SCOUT') {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+            ctx.beginPath();
+            ctx.moveTo(mx, my);
+            const rAng = -e.yaw + Math.PI * 0.5;
+            ctx.arc(mx, my, 28 * scale, rAng - 0.55, rAng + 0.55);
+            ctx.closePath();
+            ctx.fill();
+        }
         if (e.isSovereign) {
             ctx.fillStyle = Player.sovereign.independent ? '#ef4444' : '#facc15';
             ctx.beginPath();
@@ -318,6 +392,53 @@ function renderEvolutionModal() {
 
     populateSlotGrid('evo-hide-grid', MUTATIONS.hides, Player.unlockedHides, 'equippedHide');
     populateSlotGrid('evo-weapon-grid', MUTATIONS.weapons, Player.unlockedWeapons, 'equippedWeapon');
+    renderArmorPanel();
+}
+
+function renderArmorPanel() {
+    const container = document.getElementById('armor-forge-panel');
+    if (!container) return;
+
+    const atDen = Math.hypot(Player.x + 175, Player.z + 175) < 36;
+    const warmPct = Math.round(Player.thermalComfort * 100);
+    const elderNote = Player.stageIdx >= 3
+        ? '🔒 Elder Biological Lock active: Scales no longer self-heal. Patch with Gold/Steel or Over-Plate!'
+        : 'Stage I–III: Biological healing active. Over-Plating unlocks at Stage IV (Gold) & V (Metals).';
+
+    let html = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="text-[11px] text-slate-300">${elderNote}</div>
+            <button class="action-btn rounded-lg px-2.5 py-1 text-[11px] font-bold text-amber-300" onclick="patchMissingScales()">🛠️ Patch All Scales (25g/limb)</button>
+        </div>
+        <div class="text-[10px] text-slate-400 mb-2">
+            Hoard: <strong class="text-amber-300">${Player.hoard}g</strong> • Metals: <strong class="text-slate-200">⚙️${Player.metals.steel} Steel</strong> | <strong class="text-purple-300">🔮${Player.metals.arcane} Arcane</strong> | <strong class="text-slate-300">🪨${Player.metals.obsidian} Obsidian</strong> • Den Warmth: <strong class="${warmPct >= 80 ? 'text-amber-300' : 'text-sky-300'}">${warmPct}%</strong> ${atDen ? '(At Fissure)' : '(Return to Nest to Forge)'}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+    `;
+
+    const labels = { core: 'Belly / Core (Mobile Heat!)', head: 'Head / Jaws', lwing: 'Left Wing', rwing: 'Right Wing', claws: 'Foreclaws', tail: 'Tail' };
+    Object.keys(labels).forEach(part => {
+        const plate = Player.armor[part];
+        const status = plate && plate.buffer > 0
+            ? `<span class="text-amber-300">${MATERIAL_PROPS[plate.mat].name} (${Math.round(plate.buffer)}/${plate.maxBuffer})</span>`
+            : `<span class="text-slate-500">Unplated (${Math.round(Player.parts[part])}/${Player.maxPartHp} HP)</span>`;
+        html += `
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+                <div class="flex justify-between text-[11px] font-semibold text-slate-200 mb-1.5">
+                    <span>${labels[part]}</span>
+                    <span>${status}</span>
+                </div>
+                <div class="grid grid-cols-4 gap-1">
+                    <button class="action-btn rounded py-1 text-[9px] font-bold text-amber-300" onclick="overPlatePart('${part}','GOLD')" title="45g • Mobile Heat">Gold</button>
+                    <button class="action-btn rounded py-1 text-[9px] font-bold text-slate-200" onclick="overPlatePart('${part}','STEEL')" title="2 Steel or 70g • High HP">Steel</button>
+                    <button class="action-btn rounded py-1 text-[9px] font-bold text-purple-300" onclick="overPlatePart('${part}','ARCANE')" title="2 Arcane or 85g • Magic Res">Arcane</button>
+                    <button class="action-btn rounded py-1 text-[9px] font-bold text-sky-200" onclick="overPlatePart('${part}','OBSIDIAN')" title="2 Obsidian or 95g • Max HP">Obsid</button>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    container.innerHTML = html;
 }
 
 function renderFactionsModal() {
@@ -327,9 +448,12 @@ function renderFactionsModal() {
     document.getElementById('fac-dread-val').textContent = `${Math.round(Player.mythos.dread)}/100`;
     document.getElementById('fac-dread-bar').style.width = `${Player.mythos.dread}%`;
 
+    const usurperNote = WorldState.usurper
+        ? ` | 👑 USURPER REIGN: ${WorldState.usurper.name} holds Crossroads!`
+        : '';
     const warStatus = WorldState.coalitionActive
-        ? '📯 MORTAL COALITION CEASEFIRE (Targeting YOU!)'
-        : `⚔️ War Phase: ${WorldState.warPhase} (${WorldState.nodes[WorldState.warTargetNode]?.name}) • Silverlance Might ${WorldState.kingdoms.SILVERLANCE.might} vs Vaelgard Might ${WorldState.kingdoms.VAELGARD.might}`;
+        ? `📯 MORTAL COALITION CEASEFIRE (Targeting YOU!)${usurperNote}`
+        : `⚔️ War Phase: ${WorldState.warPhase} (${WorldState.nodes[WorldState.warTargetNode]?.name}) • Silverlance Might ${WorldState.kingdoms.SILVERLANCE.might} vs Vaelgard Might ${WorldState.kingdoms.VAELGARD.might}${usurperNote}`;
     document.getElementById('fac-war-status').textContent = warStatus;
 
     const list = document.getElementById('fac-standings-list');
@@ -434,6 +558,7 @@ function renderSovereignPanel() {
 
     const sov = getSovereignEntity();
     const gear = SOVEREIGN_GEAR_TIERS[Player.sovereign.gearTier];
+    const rankInfo = getSovereignCrucibleRank(Player.sovereign.slayerPoints);
     const trophies = Player.sovereign.trophies || [];
     const counters = Player.sovereign.counterTraits || [];
     const adaptiveList = [...trophies, ...counters];
@@ -446,9 +571,11 @@ function renderSovereignPanel() {
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <div class="font-cinzel font-bold text-xs ${Player.sovereign.independent ? 'text-red-400' : 'text-amber-300'}">${Player.sovereign.name}</div>
-                    <div class="text-[10px] text-slate-300">Stage ${Player.sovereign.stage}/5 (${gear.name}) • Slayer Pts: ${Player.sovereign.slayerPoints} • Pawns: ${Player.sovereign.pawnIds.length}/3${idleNotice}</div>
+                    <div class="text-[10px] text-amber-200/90 font-semibold">${rankInfo.title} (Devour Reward: +${Math.round(rankInfo.capBonus * 100)}% Cap)</div>
+                    <div class="text-[10px] text-slate-300">Stage ${Player.sovereign.stage}/5 (${gear.name}) • Trials: ${Player.sovereign.slayerPoints} • Pawns: ${Player.sovereign.pawnIds.length}/3${idleNotice}</div>
                 </div>
-                <div class="flex gap-1.5">
+                <div class="flex flex-wrap gap-1.5">
+                    ${!Player.sovereign.independent ? '<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-amber-300" onclick="fundSovereignFromHoard()">🪙 Fund 50g</button>' : ''}
                     ${!Player.sovereign.independent ? '<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-sky-300" onclick="bindPawnToSovereign()">+ Bind Pawn (15⚡)</button>' : ''}
                     ${!Player.sovereign.independent ? '<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-red-300" onclick="summonAndHerdCalamity()">👹 Lure Wyvern (15🔥)</button>' : ''}
                 </div>
@@ -504,15 +631,25 @@ function renderShadeRoster() {
     cmdBar.innerHTML = '';
     ['FOLLOW', 'ATTACK', 'DEFEND'].forEach(cmd => {
         const btn = document.createElement('button');
-        const active = Player.shadeCommand === cmd;
+        const active = !Player.lairGarrison && Player.shadeCommand === cmd;
         btn.className = `px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${active ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'}`;
         btn.textContent = cmd;
         btn.onclick = () => {
+            Player.lairGarrison = false;
             setShadeCommand(cmd);
             renderShadeRoster();
         };
         cmdBar.appendChild(btn);
     });
+    const garBtn = document.createElement('button');
+    garBtn.className = `px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${Player.lairGarrison ? 'bg-sky-500/25 border-sky-400 text-sky-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'}`;
+    garBtn.textContent = 'GUARD NEST';
+    garBtn.onclick = () => {
+        Player.lairGarrison = !Player.lairGarrison;
+        logEvent(Player.lairGarrison ? '🏰 Shades assigned to guard Ashcrag Nest Hoard!' : '👻 Shades recalled to your side.', 'text-sky-300');
+        renderShadeRoster();
+    };
+    cmdBar.appendChild(garBtn);
 
     listEl.innerHTML = '';
     if (shades.length === 0) {

@@ -57,11 +57,33 @@ function updatePlayer(dt) {
     Player.cdBreath = Math.max(0, Player.cdBreath - dt);
     Player.cdTail = Math.max(0, Player.cdTail - dt);
     Player.cdRoar = Math.max(0, Player.cdRoar - dt);
+    Player.scentTimer = Math.max(0, Player.scentTimer - dt);
     Player.animAttackTimer = Math.max(0, Player.animAttackTimer - dt);
     Player.animBreathTimer = Math.max(0, Player.animBreathTimer - dt);
 
-    Player.hunger = Math.max(0, Player.hunger - dt * 0.30);
-    Player.thirst = Math.max(0, Player.thirst - dt * 0.38);
+    // Diet gradual decay
+    Player.diet.protein = Math.max(0, Player.diet.protein - dt * 0.16);
+    Player.diet.vitality = Math.max(0, Player.diet.vitality - dt * 0.16);
+    Player.diet.essence = Math.max(0, Player.diet.essence - dt * 0.14);
+
+    // Deity Manifestation Essence Upkeep
+    if (Player.isManifested) {
+        Player.mana = Math.max(0, Player.mana - 1.2 * dt);
+        if (Player.mana <= 0) {
+            Player.isManifested = false;
+            applyDragonAppearance();
+            logEvent('⚠️ Essence depleted! Reverted to Feral Form.', 'text-purple-300');
+        }
+    }
+
+    // Geothermal Hoard & Mobile Belly Comfort
+    Player.thermalComfort = calculateThermalComfort();
+    const wellWarmed = Player.thermalComfort >= 0.80;
+    const coldStiffened = Player.isResting && Math.hypot(Player.x + 175, Player.z + 175) < 36 && Player.thermalComfort < 0.35;
+    const hungerDrainMult = (Player.isResting && wellWarmed) ? 0.25 : 1.0;
+
+    Player.hunger = Math.max(0, Player.hunger - dt * 0.30 * hungerDrainMult);
+    Player.thirst = Math.max(0, Player.thirst - dt * 0.38 * hungerDrainMult);
     if (Player.hunger <= 0 || Player.thirst <= 0) {
         Player.parts.core -= dt * 1.1;
         if (Player.parts.core <= -40) triggerPlayerDeath('Succumbed to starvation and dehydration.');
@@ -104,20 +126,30 @@ function updatePlayer(dt) {
             }
         });
         const nearAncestral = WorldState.ancestralSites.some(site => Math.hypot(Player.x - site.x, Player.z - site.z) < 38);
-        const healMult = nearAncestral ? 3.5 : (shrineHealMult > 1.0 ? shrineHealMult : (dNest < 34 ? 2.5 : 1.0));
-        const healAmt = (4.5 + Player.growth * 10) * healMult * dt;
-        for (const k in Player.parts) {
-            Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + healAmt);
-        }
-        Player.stamina = Math.min(Player.maxStamina, Player.stamina + 28 * dt);
-        Player.mana = Math.min(Player.maxMana, Player.mana + 22 * dt);
-    } else {
-        if (Player.hunger > 25 && Player.thirst > 25) {
+        const feralHealBonus = !Player.isManifested ? 1.25 : 1.0;
+        const dietHealMult = getDietStatus().healMult;
+        // Biological Lock at Stage IV+: elder dragon scales no longer regenerate biologically! Must Patch with Gold/Metals.
+        if (Player.stageIdx < 3) {
+            const healMult = (nearAncestral ? 3.5 : (shrineHealMult > 1.0 ? shrineHealMult : (dNest < 34 ? 2.5 : 1.0))) * feralHealBonus * dietHealMult * hoardBonus;
+            const healAmt = (4.5 + Player.growth * 10) * healMult * dt;
             for (const k in Player.parts) {
-                Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + 0.65 * dt);
+                Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + healAmt);
             }
         }
-        Player.mana = Math.min(Player.maxMana, Player.mana + 8.5 * dt);
+        const stamRegenMult = wellWarmed ? 1.25 : (coldStiffened ? 0.85 : 1.0);
+        Player.stamina = Math.min(Player.maxStamina, Player.stamina + 28 * stamRegenMult * dt);
+        Player.mana = Math.min(Player.maxMana, Player.mana + 22 * hoardBonus * stamRegenMult * dt);
+    } else {
+        if (Player.stageIdx < 3 && Player.hunger > 25 && Player.thirst > 25) {
+            const passiveMult = getDietStatus().healMult * (!Player.isManifested ? 1.2 : 1.0);
+            for (const k in Player.parts) {
+                Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + 0.65 * passiveMult * dt);
+            }
+        }
+        if (!Player.isManifested) {
+            const warmManaMult = wellWarmed ? 1.25 : 1.0;
+            Player.mana = Math.min(Player.maxMana, Player.mana + 8.5 * warmManaMult * dt);
+        }
     }
 
     let moveFwd = 0, moveSide = 0;
@@ -139,8 +171,8 @@ function updatePlayer(dt) {
     const zephyrBonus = Player.equippedHide === 'skymembrane' ? 1.30 : 1.0;
     const clawPenalty = Player.parts.claws < Player.maxPartHp * 0.25 && !Player.isFlying ? 0.6 : 1.0;
 
-    let baseSpeed = Player.isFlying ? (16.5 * zephyrBonus) : 9.5;
-    baseSpeed *= wingSkillBonus * clawPenalty * getActiveShadeAuraBonuses().speedMult;
+    let baseSpeed = Player.isFlying ? (16.5 * zephyrBonus) : (Player.isCrouching ? 5.6 : 9.5);
+    baseSpeed *= wingSkillBonus * clawPenalty * getActiveShadeAuraBonuses().speedMult * (1 - getArmorWeightPenalty());
     if (sprinting && inputMag > 0.1) {
         baseSpeed *= 1.48;
         const drain = Player.isFlying && Player.equippedHide === 'skymembrane' ? 8 : 12;
@@ -244,6 +276,10 @@ function setupInputHandlers() {
         if (e.code === 'Digit3') performTailSweep();
         if (e.code === 'KeyV') performSovereignRoar();
         if (e.code === 'KeyB') performBind();
+        if (e.code === 'KeyQ') toggleManifestation();
+        if (e.code === 'KeyZ') performScentPulse();
+        if (e.code === 'KeyX') toggleCrouch();
+        if (e.code === 'KeyH') performDropBait();
         if (e.code === 'KeyE' || e.code === 'Digit4') performInteract();
         if (e.code === 'KeyR') toggleRest();
         if (e.code === 'Space' && !Player.isFlying) toggleFlightOrLeap();
@@ -360,6 +396,11 @@ function setupInputHandlers() {
     bindAct('act-tail', performTailSweep);
     bindAct('act-roar', performSovereignRoar);
     bindAct('act-bind', performBind);
+    bindAct('act-manifest', toggleManifestation);
+    bindAct('act-scent', performScentPulse);
+    bindAct('act-crouch', toggleCrouch);
+    bindAct('act-bait', performDropBait);
+    bindAct('act-bribe', dropGoldBribe);
     bindAct('act-fly', toggleFlightOrLeap);
     bindAct('act-interact', performInteract);
     bindAct('act-rest', toggleRest);
@@ -424,6 +465,9 @@ function respawnPlayer(keepProgress) {
     Player.isFlying = false;
     Player.isResting = false;
     Player.bleedRate = 0;
+    Player.isManifested = false;
+    Player.isCrouching = false;
+    Player.scentTimer = 0;
     Player.hunger = 85;
     Player.thirst = 90;
     Player.stamina = 100;
@@ -443,6 +487,8 @@ function respawnPlayer(keepProgress) {
         Player.questIndex = 0;
         Player.lineage = 'infernal';
         Player.cultSubjugated = false;
+        Player.diet = { protein: 45, vitality: 45, essence: 40 };
+        Player.lineageSeed = null;
         Player.sovereign = {
             bonded: false, entityId: null, name: '', stage: 1, xp: 0,
             slayerPoints: 0, loathing: 0, independent: false, gearTier: 0, idleTimer: 0, pawnIds: []
@@ -456,6 +502,10 @@ function respawnPlayer(keepProgress) {
         Player.equippedHide = null;
         Player.unlockedWeapons = [];
         Player.equippedWeapon = null;
+        Player.metals = { steel: 0, arcane: 0, obsidian: 0 };
+        for (const k in Player.armor) {
+            Player.armor[k] = { mat: null, buffer: 0, maxBuffer: 0 };
+        }
         Player.shadeCommand = 'FOLLOW';
         while (shades.length > 0) {
             scene.remove(shades.pop().mesh);
@@ -494,12 +544,15 @@ function animate() {
         for (const m of activeMixers) m.update(dt);
     }
 
+    const atNestTitanSlumber = Player.isResting && Player.growth > 1.0 && Math.hypot(Player.x + 175, Player.z + 175) < 34 && !WorldState.activeRaid && WarDirector.sightingCooldown <= 0;
+    const simDt = atNestTitanSlumber ? dt * 3.0 : dt;
+
     updatePlayer(dt);
-    updateEntitiesAndCombat(dt);
-    updateSoulEchoesAndShades(dt);
-    updateSovereignSystem(dt);
-    updateResonanceSystem(dt);
-    WarDirector.update(dt);
+    updateEntitiesAndCombat(simDt);
+    updateSoulEchoesAndShades(simDt);
+    updateSovereignSystem(simDt);
+    updateResonanceSystem(simDt);
+    WarDirector.update(simDt);
     updateCamera(dt);
     updateHUD();
 

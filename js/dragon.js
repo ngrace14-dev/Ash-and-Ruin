@@ -5,8 +5,8 @@
 function buildDragonModel() {
     dragonGroup = new THREE.Group();
 
-    const scaleMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.18, flatShading: true });
-    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, emissive: 0x7c2d12, emissiveIntensity: 0.35, flatShading: true });
+    const scaleMat = new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.18, clearcoat: 0.2, flatShading: true });
+    const bellyMat = new THREE.MeshPhysicalMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.2, emissive: 0x7c2d12, emissiveIntensity: 0.35, clearcoat: 0.2, flatShading: true });
     const hornMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.4, metalness: 0.3 });
     const wingMembraneMat = new THREE.MeshStandardMaterial({
         color: 0x991b1b,
@@ -176,12 +176,48 @@ function buildDragonModel() {
 
 function applyDragonAppearance() {
     const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
-    dragonRefs.scaleMat.color.setHex(lin.color);
-    dragonRefs.bellyMat.color.setHex(lin.accent);
+
+    // Material Sheen Engine: apply metallic sheen if scale/belly armor plates are equipped
+    const plateMatKey = Player.armor.head.mat || Player.armor.lwing.mat || Player.armor.rwing.mat || Player.armor.core.mat;
+    if (plateMatKey && typeof MATERIAL_PROPS !== 'undefined' && MATERIAL_PROPS[plateMatKey]) {
+        const mp = MATERIAL_PROPS[plateMatKey];
+        const blendedCol = new THREE.Color(lin.color).lerp(new THREE.Color(mp.color), 0.65);
+        dragonRefs.scaleMat.color.copy(blendedCol);
+        dragonRefs.scaleMat.metalness = mp.metalness;
+        dragonRefs.scaleMat.roughness = mp.roughness;
+        dragonRefs.scaleMat.clearcoat = 0.7;
+    } else {
+        dragonRefs.scaleMat.color.setHex(lin.color);
+        dragonRefs.scaleMat.metalness = 0.18;
+        dragonRefs.scaleMat.roughness = 0.55;
+        dragonRefs.scaleMat.clearcoat = 0.2;
+    }
+
+    const bellyPlateKey = Player.armor.core.mat;
+    if (bellyPlateKey && typeof MATERIAL_PROPS !== 'undefined' && MATERIAL_PROPS[bellyPlateKey]) {
+        const bmp = MATERIAL_PROPS[bellyPlateKey];
+        dragonRefs.bellyMat.color.setHex(bmp.color);
+        dragonRefs.bellyMat.metalness = bmp.metalness;
+        dragonRefs.bellyMat.roughness = bmp.roughness;
+        dragonRefs.bellyMat.emissive.setHex(bellyPlateKey === 'ARCANE' ? 0x7e22ce : 0x92400e);
+        dragonRefs.bellyMat.emissiveIntensity = Player.isManifested ? 1.15 : 0.45;
+    } else {
+        dragonRefs.bellyMat.color.setHex(lin.accent);
+        dragonRefs.bellyMat.metalness = 0.2;
+        dragonRefs.bellyMat.roughness = 0.45;
+        dragonRefs.bellyMat.emissive.setHex(0x7c2d12);
+        dragonRefs.bellyMat.emissiveIntensity = Player.isManifested ? 1.15 : 0.25;
+    }
+
     dragonRefs.wingMat.color.setHex(lin.color);
     if (dragonRefs.customGlbMesh) {
+        const customCol = dragonRefs.scaleMat.color.getHex();
         dragonRefs.customGlbMesh.traverse(n => {
-            if (n.isMesh && n.material) n.material.color.setHex(lin.color);
+            if (n.isMesh && n.material) {
+                n.material.color.setHex(customCol);
+                n.material.metalness = dragonRefs.scaleMat.metalness;
+                n.material.roughness = dragonRefs.scaleMat.roughness;
+            }
         });
     }
 
@@ -246,7 +282,8 @@ function animateDragonRig(dt, moveMag, sprinting) {
         return;
     }
 
-    br.position.y = THREE.MathUtils.lerp(br.position.y, 0, dt * 7);
+    const crouchOffset = (Player.isCrouching && !Player.isFlying) ? -0.32 : 0;
+    br.position.y = THREE.MathUtils.lerp(br.position.y, crouchOffset, dt * 7);
     br.rotation.z = Player.roll;
 
     const lCrippled = Player.parts.lwing < Player.maxPartHp * 0.22;

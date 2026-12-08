@@ -59,6 +59,22 @@ function createNPCMesh(typeKey, arch) {
             shield.position.set(-0.5, 1.05, 0.25);
             g.add(shield);
         }
+
+        // Translucent forward Vision Cone for Kingdom Scouts
+        if (arch.behavior === 'SCOUT') {
+            const coneGeo = new THREE.CircleGeometry(28, 12, Math.PI * 0.5 - 0.55, 1.1);
+            coneGeo.rotateX(-Math.PI / 2);
+            const coneMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.16,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const cone = new THREE.Mesh(coneGeo, coneMat);
+            cone.position.y = 0.18;
+            g.add(cone);
+        }
     }
 
     g.scale.setScalar(arch.scale);
@@ -108,6 +124,11 @@ function spawnNPC(typeKey, x, z, patrolX = x, patrolZ = z, extra = {}) {
         burnTimer: 0,
         chillTimer: 0,
         moraleBuff: 0,
+        stampedeTimer: 0,
+        stampedeVx: 0,
+        stampedeVz: 0,
+        kills: 0,
+        infamyRank: 0,
         stateLabel: 'Wandering',
         mesh
     };
@@ -168,15 +189,46 @@ function spawnInitialEcosystem() {
 
     spawnNPC('WYVERN', 35, -185, 20, -165);
     spawnNPC('WYVERN', -40, -210, -35, -180);
+
+    // Kingdom Outrider Scouts patrolling valley crossroads & Mirror Lake borders
+    spawnNPC('SCOUT', -55, -55, -20, -20);
+    spawnNPC('SCOUT', 65, -45, 20, -12);
+    const vaelScout = spawnNPC('SCOUT', -65, 95, -52, 58);
+    if (vaelScout) { vaelScout.faction = 'VAELGARD'; vaelScout.name = 'Vaelgard Recon Scout'; }
 }
 
 const WarDirector = {
     ecoTimer: 0,
     slayerTimer: 0,
+    sightingCooldown: 0,
+
+    onDeityManifested() {
+        // Manifesting Deity Form broadcasts your location to nearby Kingdom Forces!
+        const alertRadius = Player.mythos.dread >= 60 ? 280 : 140;
+        let alerted = 0;
+        entities.forEach(e => {
+            if (['SILVERLANCE', 'VAELGARD', 'SILVER_BOLT', 'MAGES'].includes(e.faction)) {
+                const d = Math.hypot(e.x - Player.x, e.z - Player.z);
+                if (d < alertRadius && areFactionsHostile(e.faction, 'DRAGON')) {
+                    e.destX = Player.x;
+                    e.destZ = Player.z;
+                    alerted++;
+                }
+            }
+        });
+        if (Player.mythos.dread >= 40 && entities.filter(e => e.faction === 'SILVER_BOLT').length < 3) {
+            spawnNPC('SLAYER', Player.x + 65, Player.z - 55, Player.x, Player.z, { destX: Player.x, destZ: Player.z, force: true });
+            alerted++;
+        }
+        if (alerted > 0) {
+            logEvent(`🚨 MANIFESTATION DETECTED! ${alerted} Kingdom patrols/slayers converge on your coordinates!`, 'text-orange-300 font-bold');
+        }
+    },
 
     update(dt) {
         this.ecoTimer += dt;
         this.slayerTimer += dt;
+        this.sightingCooldown = Math.max(0, this.sightingCooldown - dt);
         WorldState.rumorCooldown = Math.max(0, WorldState.rumorCooldown - dt);
 
         if (this.ecoTimer >= 16) {
@@ -193,6 +245,7 @@ const WarDirector = {
             }
         }
 
+        // 2. Guild of the Silver Bolt & Hoard Burglar Escalation
         if (this.slayerTimer >= 35) {
             this.slayerTimer = 0;
             const slayers = entities.filter(e => e.faction === 'SILVER_BOLT').length;
@@ -200,6 +253,10 @@ const WarDirector = {
                 spawnNPC('SLAYER', 110, -120, Player.x, Player.z, { destX: -120, destZ: -120 });
                 spawnNPC('SLAYER', 116, -114, Player.x, Player.z, { destX: -120, destZ: -120 });
                 logEvent('🏹 Guild of the Silver Bolt dispatches Dragon-Slayers to hunt you!', 'text-sky-300');
+            } else if (Player.hoard >= 250 && entities.filter(e => e.squadTag === 'BURGLAR').length === 0) {
+                spawnNPC('BANDIT', -120, -135, -175, -175, { destX: -175, destZ: -175, squadTag: 'BURGLAR' });
+                spawnNPC('BANDIT', -125, -130, -175, -175, { destX: -175, destZ: -175, squadTag: 'BURGLAR' });
+                logEvent('💎 Hoard Allure! Ironfang Burglars creep toward Ashcrag Nest to plunder your gold!', 'text-amber-300');
             }
         }
 
@@ -374,6 +431,61 @@ function updateEntitiesAndCombat(dt) {
         const speedMult = (e.chillTimer > 0 ? 0.5 : 1.0) * (e.moraleBuff > 0 ? 1.15 : 1.0);
         const dmgMult = e.moraleBuff > 0 ? 1.20 : 1.0;
 
+        // Stampede Roar Directional Flush
+        if (e.stampedeTimer > 0) {
+            e.stampedeTimer -= dt;
+            e.yaw = Math.atan2(e.stampedeVx, e.stampedeVz);
+            e.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, e.x + e.stampedeVx * e.speed * 1.35 * dt));
+            e.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, e.z + e.stampedeVz * e.speed * 1.35 * dt));
+            const sgy = Math.max(WATER_LEVEL + 0.1, getTerrainHeight(e.x, e.z));
+            e.y = e.typeKey === 'WYVERN' ? sgy + 1.4 : sgy;
+            e.mesh.position.set(e.x, e.y, e.z);
+            e.mesh.rotation.y = e.yaw;
+            continue;
+        }
+
+        // Essence Bait & Gold Bribe Lure Steering
+        if (!e.isSovereign && !e.herdedToSovereign) {
+            if (baits.length > 0 && ['WYVERNS', 'BANDITS', 'WILDLIFE'].includes(e.faction)) {
+                const b = baits[0];
+                if (Math.hypot(b.x - e.x, b.z - e.z) < 95) {
+                    e.destX = b.x;
+                    e.destZ = b.z;
+                    e.stateLabel = 'Drawn to Essence Bait';
+                }
+            } else if (goldDrops.length > 0 && ['BANDITS', 'SILVERLANCE', 'VAELGARD'].includes(e.faction)) {
+                const g = goldDrops[0];
+                if (Math.hypot(g.x - e.x, g.z - e.z) < 75) {
+                    e.destX = g.x;
+                    e.destZ = g.z;
+                    e.stateLabel = 'Drawn to Bribe Gold';
+                }
+            }
+        }
+
+        // Kingdom Scout Vision Cone Detection (Isle Stealth Counterplay)
+        if (e.behavior === 'SCOUT' && !Player.isDead && !Player.isComa) {
+            const visionRange = Player.isManifested || Player.isFlying ? 38 : (Player.isCrouching ? 12 : 26);
+            if (distToPlayer < visionRange) {
+                const fwdX = Math.sin(e.yaw), fwdZ = Math.cos(e.yaw);
+                const toPX = (Player.x - e.x) / (distToPlayer || 1);
+                const toPZ = (Player.z - e.z) / (distToPlayer || 1);
+                const dot = fwdX * toPX + fwdZ * toPZ;
+                if (dot > 0.55) {
+                    e.stateLabel = 'SPOTTED DRAGON!';
+                    if (WarDirector.sightingCooldown <= 0) {
+                        WarDirector.sightingCooldown = 28;
+                        SoundFX.playWarHorn();
+                        spawnFloatingText(e.x, e.y + 2.6, e.z, '👁️ SIGHTING!', '#fbbf24');
+                        logEvent(`👁️ ${e.name} spotted you and blew the Sighting Horn! Pursuit squad dispatched!`, 'text-orange-300 font-bold');
+                        const unitKey = e.faction === 'VAELGARD' ? 'PIKEMAN' : 'KNIGHT';
+                        spawnNPC(unitKey, e.x + 12, e.z + 10, Player.x, Player.z, { destX: Player.x, destZ: Player.z });
+                        spawnNPC(e.faction === 'VAELGARD' ? 'ARBALEST' : 'CROSSBOW', e.x + 15, e.z + 12, Player.x, Player.z, { destX: Player.x, destZ: Player.z });
+                    }
+                }
+            }
+        }
+
         if ((e.behavior === 'PREY' && !e.herdedToSovereign) || (e.behavior === 'MILITIA' && Player.stageIdx >= 2 && Player.standings.FREEFOLK < 15)) {
             if (distToPlayer < 24 && !Player.isComa) {
                 e.stateLabel = 'Fleeing in Terror!';
@@ -398,7 +510,8 @@ function updateEntitiesAndCombat(dt) {
             }
 
             if (!target && !Player.isDead && !Player.isComa && areFactionsHostile(e.faction, 'DRAGON')) {
-                const playerAggroRange = e.behavior === 'DEFENSIVE' ? 8.5 : (22 + Player.growth * 15);
+                const stealthFactor = Player.isManifested || Player.isFlying ? 1.25 : (Player.isCrouching ? 0.48 : 0.72);
+                const playerAggroRange = (e.behavior === 'DEFENSIVE' ? 8.5 : (22 + Player.growth * 15)) * stealthFactor;
                 if (distToPlayer < playerAggroRange) {
                     bestDist = distToPlayer;
                     target = { isPlayer: true, x: Player.x, y: Player.y, z: Player.z };
@@ -464,6 +577,14 @@ function updateEntitiesAndCombat(dt) {
                         target.ref.hp -= e.dmg * dmgMult;
                         spawnParticleBurst(target.ref.x, target.ref.y + 1, target.ref.z, 0xdc2626, 3, 3);
                         if (target.ref.hp <= 0) {
+                            e.kills = (e.kills || 0) + 1;
+                            if (!e.isSovereign && !e.isBoss && e.kills === 2 && e.infamyRank === 0 && ['SILVERLANCE', 'VAELGARD', 'BANDITS', 'MAGES', 'FREEFOLK'].includes(e.faction)) {
+                                e.infamyRank = 1;
+                                e.name = `Veteran ${e.name}`;
+                                e.maxHp = Math.round(e.maxHp * 1.25);
+                                e.hp = e.maxHp;
+                                e.dmg = Math.round(e.dmg * 1.2);
+                            }
                             if (e.isSovereign || e.isPawnOfSovereign) {
                                 awardSovereignKill(target.ref);
                             }
@@ -505,6 +626,23 @@ function updateEntitiesAndCombat(dt) {
         if (d < 12 && d < closestInspectDist) {
             closestInspectDist = d;
             nearestInspectedTarget = { isCarcass: true, carcass: c };
+        }
+    }
+
+    for (let i = baits.length - 1; i >= 0; i--) {
+        baits[i].ttl -= dt;
+        baits[i].mesh.rotation.y += dt * 2.2;
+        if (baits[i].ttl <= 0) {
+            scene.remove(baits[i].mesh);
+            baits.splice(i, 1);
+        }
+    }
+
+    for (let i = goldDrops.length - 1; i >= 0; i--) {
+        goldDrops[i].ttl -= dt;
+        if (goldDrops[i].ttl <= 0) {
+            scene.remove(goldDrops[i].mesh);
+            goldDrops.splice(i, 1);
         }
     }
 

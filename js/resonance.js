@@ -49,6 +49,10 @@ function getBlessingTierForNPC(ent) {
 }
 
 function performDivineResonance(entityId) {
+    if (!Player.isManifested) {
+        logEvent('⚠️ Manifest into Deity Form [Q] before channeling Divine Resonance!', 'text-amber-300');
+        return;
+    }
     const state = getResonanceState();
     if (!state.stageOk) {
         logEvent('⚠️ Requires Stage IV+ (Elder Drake) to channel Divine Resonance!', 'text-amber-300');
@@ -178,15 +182,28 @@ function updateResonanceSystem(dt) {
     if (resonanceTributeTimer >= 22) {
         resonanceTributeTimer = 0;
         let tribute = 0;
+        let vassalCount = 0;
         ['oakhaven', 'millford'].forEach(sid => {
             const s = WorldState.settlements[sid];
-            if (s.state === 'SANCTUARY' || s.state === 'CURSED') tribute += 15;
+            if (s.state === 'SANCTUARY' || s.state === 'CURSED' || s.state === 'EXTORTED') {
+                tribute += 15;
+                vassalCount++;
+            }
             tribute += s.custodians * 12;
         });
+        if (Player.cultSubjugated) {
+            tribute += 25;
+            vassalCount++;
+        }
+        if (vassalCount >= 2) {
+            Player.metals.steel += 1;
+            if (Player.mythos.dread >= 50) Player.metals.obsidian += 1;
+            else Player.metals.arcane += 1;
+        }
         if (tribute > 0) {
             Player.hoard += tribute;
             updateHoardVisuals();
-            logEvent(`🪙 Shrine Custodians & Vassal Villages deliver +${tribute} Gold Tribute!`, 'text-amber-300');
+            logEvent(`🪙 Vassals & Shrine Custodians deliver +${tribute} Gold${vassalCount >= 2 ? ' + Precious Metals' : ''}!`, 'text-amber-300');
         }
     }
 }

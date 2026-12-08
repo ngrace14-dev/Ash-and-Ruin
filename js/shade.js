@@ -155,6 +155,10 @@ function createShadeMesh(typeKey, arch, style) {
 
 function performBind() {
     if (!gameStarted || Player.isDead || Player.isComa) return;
+    if (!Player.isManifested) {
+        logEvent('⚠️ Manifest into Deity Form [Q] to bind Soul Echoes into Shades!', 'text-purple-300');
+        return;
+    }
 
     if (shades.length >= Player.maxShades) {
         logEvent(`⚠️ Shade Host full (${Player.maxShades}/${Player.maxShades})! Release one in Realm [F].`, 'text-amber-300');
@@ -305,8 +309,8 @@ function updateSoulEchoesAndShades(dt) {
                 : (areFactionsHostile(e.faction, 'DRAGON') || e.faction === 'BANDITS' || e.faction === 'WYVERNS');
             if (!isEnemy) continue;
 
-            const refX = Player.shadeCommand === 'DEFEND' ? s.anchorX : Player.x;
-            const refZ = Player.shadeCommand === 'DEFEND' ? s.anchorZ : Player.z;
+            const refX = Player.lairGarrison ? -175 : (Player.shadeCommand === 'DEFEND' ? s.anchorX : Player.x);
+            const refZ = Player.lairGarrison ? -175 : (Player.shadeCommand === 'DEFEND' ? s.anchorZ : Player.z);
             const dFromRef = Math.hypot(e.x - refX, e.z - refZ);
             if (dFromRef < bestDist) {
                 bestDist = dFromRef;
@@ -340,12 +344,14 @@ function updateSoulEchoesAndShades(dt) {
             }
         } else {
             const angle = (i / Math.max(1, shades.length)) * Math.PI * 2 + t * 0.35;
-            const radius = 5.5 + Player.growth * 3.5;
-            const gx = (Player.shadeCommand === 'DEFEND' ? s.anchorX : Player.x) + Math.cos(angle) * radius;
-            const gz = (Player.shadeCommand === 'DEFEND' ? s.anchorZ : Player.z) + Math.sin(angle) * radius;
+            const radius = Player.lairGarrison ? 10 : (5.5 + Player.growth * 3.5);
+            const anchorX = Player.lairGarrison ? -175 : (Player.shadeCommand === 'DEFEND' ? s.anchorX : Player.x);
+            const anchorZ = Player.lairGarrison ? -175 : (Player.shadeCommand === 'DEFEND' ? s.anchorZ : Player.z);
+            const gx = anchorX + Math.cos(angle) * radius;
+            const gz = anchorZ + Math.sin(angle) * radius;
             const distGoal = Math.hypot(gx - s.x, gz - s.z);
 
-            s.stateLabel = Player.shadeCommand === 'DEFEND' ? 'Guarding Position' : 'Following Dragon';
+            s.stateLabel = Player.lairGarrison ? 'Guarding Ashcrag Nest' : (Player.shadeCommand === 'DEFEND' ? 'Guarding Position' : 'Following Dragon');
             if (distGoal > 1.5) {
                 s.yaw = Math.atan2(gx - s.x, gz - s.z);
                 const catchup = distGoal > 24 ? 1.8 : 1.0;

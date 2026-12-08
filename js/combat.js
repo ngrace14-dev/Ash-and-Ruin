@@ -71,6 +71,99 @@ function spawnParticleBurst(x, y, z, color, count = 8, speed = 5) {
     }
 }
 
+function calculateThermalComfort() {
+    const bellyPlate = Player.armor.core;
+    const mobileWarmth = (bellyPlate && bellyPlate.mat && bellyPlate.buffer > 0 && MATERIAL_PROPS[bellyPlate.mat])
+        ? MATERIAL_PROPS[bellyPlate.mat].heat
+        : 0;
+
+    const dNest = Math.hypot(Player.x + 175, Player.z + 175);
+    let nestWarmth = 0;
+    if (dNest < 36) {
+        const rHoard = 2.0 + 0.18 * Math.sqrt(Math.max(0, Player.hoard));
+        const rBody = 2.2 + Player.growth * 4.2;
+        nestWarmth = Math.min(1.0, (rHoard * rHoard) / (rBody * rBody));
+    }
+    return Math.min(1.0, Math.max(mobileWarmth, nestWarmth));
+}
+
+function getArmorWeightPenalty() {
+    let w = 0;
+    for (const k in Player.armor) {
+        const p = Player.armor[k];
+        if (p && p.mat && p.buffer > 0 && MATERIAL_PROPS[p.mat]) {
+            w += MATERIAL_PROPS[p.mat].weight;
+        }
+    }
+    return Math.min(0.35, w);
+}
+
+function patchMissingScales(partKey = null) {
+    if (!Player.isResting && Math.hypot(Player.x + 175, Player.z + 175) > 36) {
+        logEvent('⚠️ Rest [R] at Ashcrag Geothermal Hoard to patch missing scales!', 'text-amber-300');
+        return;
+    }
+    const keys = partKey ? [partKey] : Object.keys(Player.parts);
+    let patched = 0;
+    for (const k of keys) {
+        if (Player.parts[k] >= Player.maxPartHp - 1) continue;
+        if (Player.hoard >= 25) {
+            Player.hoard -= 25;
+            Player.parts[k] = Player.maxPartHp;
+            patched++;
+        } else if (Player.metals.steel >= 1) {
+            Player.metals.steel -= 1;
+            Player.parts[k] = Player.maxPartHp;
+            patched++;
+        }
+    }
+    if (patched > 0) {
+        updateHoardVisuals();
+        SoundFX.playMilestone();
+        spawnParticleBurst(Player.x, Player.y + 1.5, Player.z, 0xfbbf24, 12, 5);
+        logEvent(`🛠️ Patched ${patched} scale zone(s) with precious metal!`, 'text-amber-300 font-bold');
+        if (typeof renderArmorPanel === 'function') renderArmorPanel();
+    } else {
+        logEvent('⚠️ Need 25 Gold or 1 Steel per damaged limb (or scales are already intact).', 'text-slate-300');
+    }
+}
+
+function overPlatePart(partKey, matKey) {
+    if (Player.stageIdx < 3) {
+        logEvent('⚠️ Requires Stage IV+ (Elder Drake) to Over-Plate scales!', 'text-amber-300');
+        return;
+    }
+    if (matKey !== 'GOLD' && Player.stageIdx < 4) {
+        logEvent('⚠️ Requires Stage V+ (Calamity) to forge Steel, Arcane, or Obsidian plating!', 'text-amber-300');
+        return;
+    }
+    if (!Player.isResting && Math.hypot(Player.x + 175, Player.z + 175) > 36) {
+        logEvent('⚠️ Rest [R] atop Ashcrag Geothermal Fissure to forge Over-Plates!', 'text-amber-300');
+        return;
+    }
+    const mp = MATERIAL_PROPS[matKey];
+    if (!mp) return;
+
+    if (mp.metalKey && Player.metals[mp.metalKey] >= mp.metalCost) {
+        Player.metals[mp.metalKey] -= mp.metalCost;
+    } else if (Player.hoard >= mp.goldCost) {
+        Player.hoard -= mp.goldCost;
+        updateHoardVisuals();
+    } else {
+        logEvent(`⚠️ Need ${mp.goldCost} Gold${mp.metalKey ? ` or ${mp.metalCost} ${mp.metalKey}` : ''} to forge ${mp.name}!`, 'text-amber-300');
+        return;
+    }
+
+    const scaledBuffer = Math.round(mp.bufferHp * (0.85 + Player.growth * 0.45));
+    Player.armor[partKey] = { mat: matKey, buffer: scaledBuffer, maxBuffer: scaledBuffer };
+    applyDragonAppearance();
+    SoundFX.playMilestone();
+    spawnParticleBurst(Player.x, Player.y + 1.5, Player.z, mp.color, 16, 6);
+    spawnFloatingText(Player.x, Player.y + 2.6, Player.z, `${mp.name} Plated!`, '#fbbf24');
+    logEvent(`🛡️ Over-Plated ${partKey.toUpperCase()} with ${mp.name} (+${scaledBuffer} Ablative Shield)!`, 'text-amber-300 font-bold');
+    if (typeof renderArmorPanel === 'function') renderArmorPanel();
+}
+
 function applyLocationalDamageToPlayer(rawDmg, isMagic, attackerName) {
     if (Player.isDead) return;
 
@@ -79,14 +172,21 @@ function applyLocationalDamageToPlayer(rawDmg, isMagic, attackerName) {
         logEvent('⚠️ Ambush! Torn out of rest!', 'text-red-400');
     }
 
+    // Stage IV+ Near-Impenetrable Scales: light non-siege strikes deflect!
+    const isHeavyThreat = isMagic || /Slayer|Paladin|Warmaster|Archmage|Warchief|Successor|Usurper|Wyvern/i.test(attackerName);
+    if (Player.stageIdx >= 3 && !isHeavyThreat && rawDmg < (13 + Player.growth * 6)) {
+        SoundFX.playHit();
+        spawnParticleBurst(Player.x, Player.y + 1.5, Player.z, 0xfbbf24, 3, 4);
+        spawnFloatingText(Player.x, Player.y + 2.2, Player.z, 'DEFLECTED!', '#e2e8f0');
+        return;
+    }
+
     let mult = 1 - Math.min(0.55, (Player.skills.toughness - 1) * 0.022);
     if (!isMagic && Player.equippedHide === 'ironhide') mult *= 0.70;
     if (isMagic && Player.equippedHide === 'spellward') mult *= 0.55;
     if (!isMagic && /Slayer|Marksman|Arbalest|Successor/i.test(attackerName) && Player.harpoonResist > 0) {
         mult *= Math.max(0.4, 1 - Player.harpoonResist);
     }
-
-    const finalDmg = Math.max(1.5, rawDmg * mult);
 
     const roll = Math.random();
     let part = 'core';
@@ -102,6 +202,40 @@ function applyLocationalDamageToPlayer(rawDmg, isMagic, attackerName) {
         else if (roll < 0.78) part = 'lwing';
         else if (roll < 0.90) part = 'rwing';
         else part = 'tail';
+    }
+
+    const plate = Player.armor[part];
+    if (isMagic && plate && plate.mat && plate.buffer > 0 && MATERIAL_PROPS[plate.mat]) {
+        mult *= (1 - MATERIAL_PROPS[plate.mat].magicResist);
+    }
+
+    let finalDmg = Math.max(1.5, rawDmg * mult);
+
+    if (plate && plate.buffer > 0) {
+        plate.buffer -= finalDmg;
+        SoundFX.playHit();
+        spawnParticleBurst(Player.x, Player.y + 1.5, Player.z, MATERIAL_PROPS[plate.mat]?.color || 0xfbbf24, 6, 5);
+        spawnFloatingText(Player.x, Player.y + 2, Player.z, `🛡️ -${Math.round(finalDmg)} ${part.toUpperCase()}`, '#cbd5e1');
+        if (plate.buffer <= 0) {
+            const overflow = Math.abs(plate.buffer);
+            const brokenMat = plate.mat;
+            plate.buffer = 0;
+            plate.mat = null;
+            applyDragonAppearance();
+            logEvent(`💥 ${part.toUpperCase()} ${MATERIAL_PROPS[brokenMat]?.name || 'Plate'} SHATTERED!`, 'text-orange-300 font-bold');
+            const gy = Math.max(WATER_LEVEL + 0.15, getTerrainHeight(Player.x, Player.z));
+            const shard = new THREE.Mesh(
+                new THREE.BoxGeometry(0.75, 0.4, 0.75),
+                new THREE.MeshStandardMaterial({ color: MATERIAL_PROPS[brokenMat]?.color || 0xfbbf24, metalness: 0.8 })
+            );
+            shard.position.set(Player.x + 1.5, gy + 0.25, Player.z + 1.5);
+            scene.add(shard);
+            goldDrops.push({ x: Player.x + 1.5, y: gy, z: Player.z + 1.5, gold: 25, ttl: 40, mesh: shard });
+            if (overflow <= 0.5) return;
+            finalDmg = overflow;
+        } else {
+            return;
+        }
     }
 
     Player.parts[part] -= finalDmg;
@@ -331,6 +465,13 @@ function damageNPC(idx, dmg, isElemental) {
             broadcastDeed({ type: 'SLAY_MORTAL', x: e.x, z: e.z, targetFaction: e.faction, standingDelta: penalty, dreadDelta: 5, label: `Slain ${e.name}` });
         }
 
+        // Savior Humiliation: rescuing a critical (<35% HP) Sovereign spikes Loathing (+15)!
+        const sov = typeof getSovereignEntity === 'function' ? getSovereignEntity() : null;
+        if (sov && sov.hp < sov.maxHp * 0.35 && Math.hypot(e.x - sov.x, e.z - sov.z) < 28 && !Player.sovereign.independent) {
+            addSovereignLoathing(15, 'Humiliating Rescue');
+            logEvent(`😤 ${sov.name} resents being rescued at death's door (+15 Loathing)!`, 'text-orange-300');
+        }
+
         createCarcass(e);
         createSoulEcho(e);
         scene.remove(e.mesh);
@@ -386,6 +527,135 @@ function damageNearbyStructures(reach, dmg, isElemental) {
     }
 }
 
+function getDietStatus() {
+    const { protein, vitality, essence } = Player.diet;
+    if (protein >= 30 && vitality >= 30 && essence >= 30) {
+        return { label: 'Perfect Diet (+50% Growth)', growthMult: 1.5, healMult: 1.35, css: 'text-emerald-300' };
+    }
+    if (protein < 15 && vitality < 15 && essence < 15) {
+        return { label: 'Malnourished (0.6x Growth)', growthMult: 0.6, healMult: 0.75, css: 'text-red-300' };
+    }
+    return { label: 'Balanced Diet (1.0x)', growthMult: 1.0, healMult: 1.0, css: 'text-amber-200' };
+}
+
+function toggleManifestation() {
+    if (!gameStarted || Player.isDead || Player.isComa) return;
+    if (!Player.isManifested) {
+        if (Player.mana < 12) {
+            logEvent('⚠️ Need at least 12 Essence to Manifest Deity Form!', 'text-purple-300');
+            return;
+        }
+        Player.isManifested = true;
+        Player.isCrouching = false;
+        SoundFX.playMilestone();
+        const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+        spawnParticleBurst(Player.x, Player.y + 1.5, Player.z, lin.accent, 18, 7);
+        spawnFloatingText(Player.x, Player.y + 2.8, Player.z, 'DEITY FORM MANIFESTED!', '#fbbf24');
+        logEvent('✨ DEITY FORM MANIFESTED! Sovereign/Spirit powers unlocked—Scouts & Kingdoms sense your aura!', 'text-amber-300 font-bold');
+        if (typeof WarDirector !== 'undefined' && WarDirector.onDeityManifested) {
+            WarDirector.onDeityManifested();
+        }
+    } else {
+        Player.isManifested = false;
+        logEvent('🐾 Returned to Feral Form (Stealthy, low detection profile).', 'text-emerald-300');
+    }
+    applyDragonAppearance();
+}
+
+function toggleCrouch() {
+    if (!gameStarted || Player.isDead || Player.isComa || Player.isFlying) return;
+    Player.isCrouching = !Player.isCrouching;
+    if (Player.isCrouching && Player.isManifested) {
+        Player.isManifested = false;
+        applyDragonAppearance();
+    }
+    logEvent(Player.isCrouching ? '🐾 Crouching low in Stealth (Scout detection reduced).' : 'Standing upright.', 'text-slate-300');
+}
+
+function performScentPulse() {
+    if (!gameStarted || Player.isDead || Player.isComa) return;
+    Player.scentTimer = 8.0;
+    SoundFX.playWing();
+    spawnParticleBurst(Player.x, Player.y + 1.5, Player.z, 0x38bdf8, 8, 5);
+
+    // Highlight nearest Carcass, Water, and Threat
+    let nearCarcass = null, cDist = Infinity;
+    carcasses.forEach(c => {
+        const d = Math.hypot(c.x - Player.x, c.z - Player.z);
+        if (d < cDist) { cDist = d; nearCarcass = c; }
+    });
+    if (nearCarcass) {
+        spawnFloatingText(nearCarcass.x, nearCarcass.y + 2, nearCarcass.z, `🥩 ${Math.round(cDist)}m`, '#fb7185');
+    }
+
+    let nearScout = null, sDist = Infinity;
+    let nearVet = null, vDist = Infinity;
+    entities.forEach(e => {
+        if (e.behavior === 'SCOUT' || e.faction === 'SILVER_BOLT') {
+            const d = Math.hypot(e.x - Player.x, e.z - Player.z);
+            if (d < sDist) { sDist = d; nearScout = e; }
+        }
+        if ((e.infamyRank || 0) >= 1 && !e.isSovereign) {
+            const d = Math.hypot(e.x - Player.x, e.z - Player.z);
+            if (d < vDist) { vDist = d; nearVet = e; }
+        }
+    });
+    if (nearScout && sDist < 120) {
+        spawnFloatingText(nearScout.x, nearScout.y + 2.5, nearScout.z, `👁️ Scout ${Math.round(sDist)}m`, '#38bdf8');
+    }
+    if (nearVet && vDist < 140) {
+        spawnFloatingText(nearVet.x, nearVet.y + 2.8, nearVet.z, `⭐ Veteran ${nearVet.name} (${Math.round(vDist)}m)`, '#fbbf24');
+    }
+
+    const dLake = Math.max(0, Math.round(Math.hypot(Player.x, Player.z - 12) - 42));
+    logEvent(`👃 Scent Pulse (8s): Lake ${dLake}m${nearCarcass ? ` • Carcass ${Math.round(cDist)}m` : ''}${nearVet ? ` • Veteran ${Math.round(vDist)}m` : ''}`, 'text-sky-300');
+}
+
+function performDropBait() {
+    if (!gameStarted || Player.isDead || Player.isComa) return;
+    if (Player.mana < 10 || Player.hunger < 12) {
+        logEvent('⚠️ Requires 10 Essence and 12 Hunger to regurgitate Essence Bait!', 'text-amber-300');
+        return;
+    }
+    Player.mana -= 10;
+    Player.hunger -= 8;
+
+    const y = Math.max(WATER_LEVEL + 0.15, getTerrainHeight(Player.x, Player.z));
+    const mesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.6, 0),
+        new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 1.0 })
+    );
+    mesh.position.set(Player.x, y + 0.35, Player.z);
+    scene.add(mesh);
+
+    baits.push({ x: Player.x, y, z: Player.z, ttl: 28, mesh });
+    SoundFX.playBite();
+    spawnFloatingText(Player.x, Player.y + 2.0, Player.z, '🍖 Essence Bait Dropped!', '#c084fc');
+    logEvent('🍖 Dropped volatile Essence Bait! Nearby Wyverns, Raiders & Beasts will swarm it.', 'text-purple-300');
+}
+
+function dropGoldBribe() {
+    if (!gameStarted || Player.isDead || Player.isComa) return;
+    if (Player.hoard < 50) {
+        logEvent('⚠️ Need 50 Gold in your Hoard to drop a Bribe Chest!', 'text-amber-300');
+        return;
+    }
+    Player.hoard -= 50;
+    updateHoardVisuals();
+
+    const y = Math.max(WATER_LEVEL + 0.15, getTerrainHeight(Player.x, Player.z));
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.7, 0.75),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.6, metalness: 0.7 })
+    );
+    mesh.position.set(Player.x, y + 0.35, Player.z);
+    scene.add(mesh);
+
+    goldDrops.push({ x: Player.x, y, z: Player.z, gold: 50, ttl: 45, mesh });
+    spawnFloatingText(Player.x, Player.y + 2.0, Player.z, '🪙 50g Bribe Chest!', '#fbbf24');
+    logEvent('🪙 Dropped a 50g Bribe Chest—nearby Soldiers & Bandits will clash over the gold!', 'text-amber-300');
+}
+
 function performInteract() {
     if (!gameStarted || Player.isDead || Player.isComa) return;
 
@@ -402,9 +672,23 @@ function performInteract() {
     if (bestIdx !== -1) {
         const c = carcasses[bestIdx];
         const fangBonus = Player.equippedWeapon === 'bloodfang' ? 1.15 : 1.0;
+        const dietStatus = getDietStatus();
+        const gainedGrowth = c.growthXP * dietStatus.growthMult;
         Player.hunger = Math.min(100, Player.hunger + c.meat * fangBonus);
+
+        // Update 3 Nutritional Diet Axes (Diet Scarcity Steering: Stags=Protein, Wars=Vitality, Mages/Wyverns=Essence)
+        if (c.faction === 'WILDLIFE') {
+            Player.diet.protein = Math.min(100, Player.diet.protein + 34);
+        } else if (c.faction === 'MAGES' || c.faction === 'WYVERNS' || c.faction === 'SILVER_BOLT') {
+            Player.diet.essence = Math.min(100, Player.diet.essence + 34);
+            Player.diet.protein = Math.min(100, Player.diet.protein + 12);
+        } else {
+            Player.diet.vitality = Math.min(100, Player.diet.vitality + 34);
+            Player.diet.protein = Math.min(100, Player.diet.protein + 14);
+        }
+
         Player.parts.core = Math.min(Player.maxPartHp, Player.parts.core + 8);
-        Player.growth = Math.min(Player.growthCap, Player.growth + c.growthXP);
+        Player.growth = Math.min(Player.growthCap, Player.growth + gainedGrowth);
 
         if (c.isHuman) {
             broadcastDeed({
@@ -420,10 +704,17 @@ function performInteract() {
             spawnFloatingText(c.x, c.y + 2.4, c.z, `+${c.gold} 🪙 Hoard`, '#fbbf24');
             if (Player.questIndex === 4) completeQuest();
         }
+        if (c.faction === 'SILVERLANCE' || c.faction === 'VAELGARD') {
+            Player.metals.steel += 1;
+        } else if (c.faction === 'MAGES' || c.faction === 'SILVER_BOLT') {
+            Player.metals.arcane += 1;
+        } else if (c.faction === 'WYVERNS' || c.faction === 'BANDITS') {
+            Player.metals.obsidian += 1;
+        }
 
         SoundFX.playBite();
-        spawnFloatingText(Player.x, Player.y + 2.0, Player.z, `+${(c.growthXP * 100).toFixed(1)}% Growth`, '#4ade80');
-        logEvent(`🥩 Devoured ${c.name} (+${(c.growthXP * 100).toFixed(1)}% Maturity).`, 'text-emerald-300');
+        spawnFloatingText(Player.x, Player.y + 2.0, Player.z, `+${(gainedGrowth * 100).toFixed(1)}% Growth`, '#4ade80');
+        logEvent(`🥩 Devoured ${c.name} (+${(gainedGrowth * 100).toFixed(1)}% Maturity • ${dietStatus.label}).`, 'text-emerald-300');
 
         scene.remove(c.mesh);
         carcasses.splice(bestIdx, 1);

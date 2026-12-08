@@ -43,13 +43,23 @@ const Player = {
         WYVERNS:    -40
     },
 
-    // Survival Vitals
+    // Survival Vitals & Isle-Inspired Diet/Stealth
     stamina: 100,
     maxStamina: 100,
     mana: 100,
     maxMana: 100,
     hunger: 82,
     thirst: 88,
+    diet: {
+        protein: 45,
+        vitality: 45,
+        essence: 40
+    },
+    isManifested: false,
+    isCrouching: false,
+    scentTimer: 0,
+    lairGarrison: false,
+    lineageSeed: null,
 
     // Kenshi Locational Anatomy
     maxPartHp: 75,
@@ -62,6 +72,20 @@ const Player = {
         tail:  75
     },
     bleedRate: 0,
+    metals: {
+        steel: 0,
+        arcane: 0,
+        obsidian: 0
+    },
+    thermalComfort: 1.0,
+    armor: {
+        head:  { mat: null, buffer: 0, maxBuffer: 0 },
+        core:  { mat: null, buffer: 0, maxBuffer: 0 },
+        lwing: { mat: null, buffer: 0, maxBuffer: 0 },
+        rwing: { mat: null, buffer: 0, maxBuffer: 0 },
+        claws: { mat: null, buffer: 0, maxBuffer: 0 },
+        tail:  { mat: null, buffer: 0, maxBuffer: 0 }
+    },
 
     // Kenshi Skill-By-Doing Progression
     skills: {
@@ -153,7 +177,8 @@ const WorldState = {
     activeRaid: null, // { settlementId, type, attackersFaction, timer, bellPulse }
     raidCooldown: 38,
     rumorCooldown: 0,
-    ancestralSites: [] // { gen, x, z, scale, lineage, mythosType }
+    ancestralSites: [], // { gen, x, z, scale, lineage, mythosType }
+    usurper: null       // { name, hp, maxHp, dmg, color, x, z }
 };
 
 // Three.js Scene & Shared Simulation Collections
@@ -168,6 +193,8 @@ const shades = [];
 const projectiles = [];
 const particles = [];
 const structures = []; // Destructible/Interactive settlement huts, shrines, caravan crates
+const baits = [];      // Essence-laced Calamity Bait chunks
+const goldDrops = [];  // Dropped Bribe Gold Chests
 
 const CamState = {
     yaw: -Math.PI * 0.75,

@@ -2,6 +2,22 @@
  * SCALES OF RUIN: SOVEREIGN CATALYST, PAWNS & CALAMITY HERDING
  * ============================================================================ */
 
+const SOVEREIGN_CRUCIBLE_RANKS = [
+    { rank: 1, title: 'Rank I: Pawn',       minTrials: 0, capBonus: 0.10, traitAbsorb: false },
+    { rank: 2, title: 'Rank II: Aspirant',  minTrials: 2, capBonus: 0.30, traitAbsorb: false },
+    { rank: 3, title: 'Rank III: Champion', minTrials: 3, capBonus: 0.65, traitAbsorb: false },
+    { rank: 4, title: 'Rank IV: Warlord',   minTrials: 5, capBonus: 0.85, traitAbsorb: true  },
+    { rank: 5, title: 'Rank V: God-Slayer', minTrials: 6, capBonus: 1.00, traitAbsorb: true  }
+];
+
+function getSovereignCrucibleRank(slayerPts = Player.sovereign.slayerPoints) {
+    let best = SOVEREIGN_CRUCIBLE_RANKS[0];
+    for (const r of SOVEREIGN_CRUCIBLE_RANKS) {
+        if (slayerPts >= r.minTrials) best = r;
+    }
+    return best;
+}
+
 const SOVEREIGN_GEAR_TIERS = [
     { name: 'Mortal Steel',       dmgMult: 1.0,  hpBonus: 0   },
     { name: 'Wyrm-Forged Plate',  dmgMult: 1.25, hpBonus: 120 },
@@ -28,6 +44,10 @@ function getSovereignCandidates() {
 
 function forgeSovereign(entityId) {
     if (!gameStarted || Player.isDead || Player.isComa) return;
+    if (!Player.isManifested) {
+        logEvent('⚠️ Manifest into Deity Form [Q] to forge a Sovereign Catalyst!', 'text-red-300');
+        return;
+    }
     if (Player.sovereign.bonded) {
         logEvent('⚠️ You already have a living Sovereign bound to your heart!', 'text-amber-300');
         return;
@@ -297,9 +317,10 @@ function onSovereignDied(sov) {
 
 function handleSuccessorDefeated(sov) {
     const slayerPts = Player.sovereign.slayerPoints;
-    const bonusGrowth = Math.round((0.18 + slayerPts * 0.02) * 100);
+    const rankInfo = getSovereignCrucibleRank(slayerPts);
+    const bonusGrowth = Math.round((0.12 + slayerPts * 0.02) * 100);
     document.getElementById('succ-name').textContent = sov.name || Player.sovereign.name;
-    document.getElementById('succ-stats').textContent = `Stage ${Player.sovereign.stage} • ${slayerPts} Slayer Pts • +${bonusGrowth}% Limit-Break Growth`;
+    document.getElementById('succ-stats').textContent = `${rankInfo.title} • Stage ${Player.sovereign.stage} • ${slayerPts} Trials • +${Math.round(rankInfo.capBonus * 100)}% Cap (+${bonusGrowth}% Growth)`;
     document.getElementById('succession-modal').classList.remove('hidden');
     document.getElementById('succession-modal').classList.add('flex');
 
@@ -311,21 +332,41 @@ function handleSuccessorDefeated(sov) {
 
 function devourSuccessor() {
     const slayerPts = Player.sovereign.slayerPoints;
+    const rankInfo = getSovereignCrucibleRank(slayerPts);
     Player.sovereign.slayerPoints = 0;
-    const growthGain = 0.18 + slayerPts * 0.02;
-    Player.growthCap = Math.min(3.0, Player.growthCap + 0.65);
+    const growthGain = 0.12 + slayerPts * 0.02;
+    Player.growthCap = Math.min(3.0, Player.growthCap + rankInfo.capBonus);
     Player.growth = Math.min(Player.growthCap, Player.growth + growthGain);
-    Player.evoPoints += 2;
+    Player.evoPoints += rankInfo.rank >= 3 ? 2 : 1;
     Player.successorWins += 1;
-    Player.harpoonResist = Math.min(0.6, Player.harpoonResist + 0.20);
-    Player.skills.toughness = Math.min(50, Player.skills.toughness + 3.0);
+    Player.harpoonResist = Math.min(0.6, Player.harpoonResist + (rankInfo.traitAbsorb ? 0.20 : 0.08));
+    Player.skills.toughness = Math.min(50, Player.skills.toughness + 1.5 + rankInfo.rank * 0.5);
     Player.parts.core = Math.min(Player.maxPartHp, Player.parts.core + Player.maxPartHp * 0.45);
 
     applyDragonAppearance();
     SoundFX.playMilestone();
     document.getElementById('succession-modal').classList.add('hidden');
     document.getElementById('succession-modal').classList.remove('flex');
-    logEvent(`🔥 DEVOURED THE SUCCESSOR! Limit-Break Cap raised to ${Math.round(Player.growthCap * 100)}%, +20% Harpoon/Slayer Resistance, +2 Evo Pts!`, 'text-amber-300 font-bold');
+    logEvent(`🔥 DEVOURED ${rankInfo.title}! Limit-Break Cap raised to ${Math.round(Player.growthCap * 100)}% (+${Math.round(rankInfo.capBonus * 100)}%)!`, 'text-amber-300 font-bold');
+}
+
+function fundSovereignFromHoard() {
+    const sov = getSovereignEntity();
+    if (!sov) return;
+    if (Player.hoard < 50) {
+        logEvent('⚠️ Need 50 Gold in your Hoard to fund your Sovereign\'s warband!', 'text-amber-300');
+        return;
+    }
+    Player.hoard -= 50;
+    updateHoardVisuals();
+    sov.hp = Math.min(sov.maxHp, sov.hp + Math.round(sov.maxHp * 0.35));
+    Player.sovereign.xp += 35;
+    Player.sovereign.slayerPoints += 1;
+    addSovereignLoathing(10, 'Funded War-Chest');
+    spawnParticleBurst(sov.x, sov.y + 1.5, sov.z, 0xfbbf24, 12, 5);
+    spawnFloatingText(sov.x, sov.y + 2.6, sov.z, '+50 🪙 War-Chest!', '#fbbf24');
+    logEvent(`🪙 Dropped 50 Gold War-Chest for ${sov.name} (+35% HP, +35 XP, +10 Loathing)!`, 'text-amber-300');
+    renderSovereignPanel();
 }
 
 function startNextGenerationRebirth() {
@@ -365,9 +406,37 @@ function startNextGenerationRebirth() {
     Player.evoPoints += 2;
     Player.questIndex = 0;
 
-    // Inherit 50% of previous generation's forged skills!
+    // Inherit Generational Lineage Seed + 50% of previous generation's forged skills!
+    if (Player.successorWins > 0) {
+        Player.lineageSeed = 'SUCCESSOR';
+        Player.skills.savagery += 2.0;
+    } else if (Player.mythos.reverence >= Player.mythos.dread) {
+        Player.lineageSeed = 'GUARDIAN';
+        Player.mythos.reverence = 20;
+        Player.skills.arcana += 2.0;
+    } else {
+        Player.lineageSeed = 'CALAMITY';
+        Player.mythos.dread = 20;
+        Player.skills.toughness += 2.0;
+    }
     for (const k in Player.skills) {
         Player.skills[k] = Math.max(1.5, Number((Player.skills[k] * 0.5 + 1.0).toFixed(2)));
+    }
+
+    // Age of the Usurper: if defeated by [THE SUCCESSOR], persist them as the valley's Usurper Emperor!
+    const livingSov = getSovereignEntity();
+    if (Player.isDead && Player.sovereign.independent && livingSov) {
+        const lin = MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0];
+        livingSov.name = livingSov.name.replace('[THE SUCCESSOR]', '[THE USURPER]');
+        livingSov.isSovereign = false;
+        livingSov.isUsurper = true;
+        livingSov.faction = 'SILVER_BOLT';
+        livingSov.homeX = 18;
+        livingSov.homeZ = -12;
+        livingSov.destX = 18;
+        livingSov.destZ = -12;
+        if (livingSov.sovereignHalo) livingSov.sovereignHalo.material.color.setHex(lin.color);
+        WorldState.usurper = { id: livingSov.id, name: livingSov.name, lineageColor: lin.color };
     }
 
     Player.sovereign = {
@@ -376,9 +445,9 @@ function startNextGenerationRebirth() {
         trophies: [], counterTraits: []
     };
     Player.tetherCount = 0;
-    Player.x = -168;
-    Player.z = -168;
-    Player.y = Math.max(WATER_LEVEL, getTerrainHeight(-168, -168));
+    Player.x = WorldState.usurper ? -110 : -168;
+    Player.z = WorldState.usurper ? -140 : -168;
+    Player.y = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
     Player.vy = 0;
     Player.isDead = false;
     Player.isComa = false;

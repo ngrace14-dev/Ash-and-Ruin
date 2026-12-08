@@ -76,8 +76,16 @@ function buildTerrainAndLandmarks() {
     water.position.set(0, WATER_LEVEL, 12);
     scene.add(water);
 
-    // 3. Ashcrag Dragon Nest (-175, -175)
+    // 3. Ashcrag Dragon Nest & Geothermal Fissure (-175, -175)
     const nestY = getTerrainHeight(-175, -175);
+    const fissureGlow = new THREE.Mesh(
+        new THREE.CircleGeometry(3.8, 18),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
+    );
+    fissureGlow.rotation.x = -Math.PI / 2;
+    fissureGlow.position.set(-175, nestY + 0.14, -175);
+    scene.add(fissureGlow);
+
     const nestRing = new THREE.Mesh(
         new THREE.TorusGeometry(6.0, 1.1, 8, 22),
         new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.95, flatShading: true })
@@ -375,18 +383,19 @@ function updateHoardVisuals() {
     while (hoardVisualGroup.children.length > 0) {
         hoardVisualGroup.remove(hoardVisualGroup.children[0]);
     }
-    const goldCount = Math.min(48, 3 + Math.floor(Player.hoard / 12));
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.25 });
-    const gemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5 });
+    const rHoard = 2.0 + 0.18 * Math.sqrt(Math.max(0, Player.hoard));
+    const goldCount = Math.min(64, 4 + Math.floor(Player.hoard / 10));
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.22, emissive: 0x78350f, emissiveIntensity: 0.25 });
+    const gemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6 });
 
     for (let i = 0; i < goldCount; i++) {
-        const r = Math.random() * 3.8;
+        const r = Math.sqrt(Math.random()) * rHoard;
         const a = Math.random() * Math.PI * 2;
         const nugget = new THREE.Mesh(
-            i % 6 === 0 ? new THREE.OctahedronGeometry(0.42, 0) : new THREE.DodecahedronGeometry(0.38, 0),
+            i % 6 === 0 ? new THREE.OctahedronGeometry(0.45, 0) : new THREE.DodecahedronGeometry(0.42, 0),
             i % 6 === 0 ? gemMat : goldMat
         );
-        nugget.position.set(Math.cos(a) * r, 0.2 + (i * 0.025), Math.sin(a) * r);
+        nugget.position.set(Math.cos(a) * r, 0.2 + (1 - r / (rHoard + 1)) * 0.65, Math.sin(a) * r);
         hoardVisualGroup.add(nugget);
     }
 }

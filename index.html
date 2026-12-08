@@ -130,6 +130,7 @@
                             <span id="hud-stage-badge" class="text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40">Stage I: Wyrmling</span>
                             <span id="hud-lineage-tag" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30">Infernal</span>
                             <span id="hud-mythos-tag" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800/90 text-amber-200 border border-amber-500/25">Untamed Wild Beast</span>
+                            <span id="hud-form-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">🐾 Feral Form</span>
                         </div>
                         <h1 class="font-cinzel text-sm sm:text-base font-bold text-amber-100 mt-0.5 tracking-wide">Vaelgor the Unbound</h1>
                     </div>
@@ -150,6 +151,8 @@
                     <div class="w-full h-2 bg-slate-900/90 rounded-full overflow-hidden border border-slate-700/70">
                         <div id="hud-growth-bar" class="h-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-200 transition-all duration-300" style="width: 5%;"></div>
                     </div>
+                    <div id="hud-diet-tag" class="text-[10px] mt-1 text-emerald-300">P:45 V:45 E:40 • Perfect Diet (+50% Growth)</div>
+                    <div id="hud-thermal-tag" class="text-[10px] text-slate-400 mt-0.5">Metals: ⚙️0 🔮0 🪨0</div>
                 </div>
 
                 <!-- Active Draconic Instinct (Quest) -->
@@ -157,6 +160,7 @@
                     <span class="text-amber-300/90 truncate pr-2" id="hud-quest-text">Instinct: Hunt prey or scavenge meat & Feast [E]</span>
                     <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 whitespace-nowrap" id="hud-evo-pts">1 Evo Pt</span>
                 </div>
+                <div id="hud-heartbeat" class="hidden mt-1.5 text-center"></div>
             </div>
 
             <!-- TOP-CENTER: Target / Nearby Entity Inspector (Kenshi style) -->
@@ -337,6 +341,23 @@
                         <span class="hidden sm:inline text-[9px] text-slate-400">[R]</span>
                     </button>
                 </div>
+                <div class="grid grid-cols-5 gap-1.5">
+                    <button id="act-manifest" class="action-btn rounded-lg py-1 px-1.5 flex items-center justify-center gap-1 text-[10px] font-bold text-amber-300">
+                        <span>✨</span><span>Deity</span><span class="text-[9px] text-slate-400">[Q]</span>
+                    </button>
+                    <button id="act-scent" class="action-btn rounded-lg py-1 px-1.5 flex items-center justify-center gap-1 text-[10px] font-bold text-sky-300">
+                        <span>👃</span><span>Scent</span><span class="text-[9px] text-slate-400">[Z]</span>
+                    </button>
+                    <button id="act-crouch" class="action-btn rounded-lg py-1 px-1.5 flex items-center justify-center gap-1 text-[10px] font-bold text-emerald-300">
+                        <span>🐾</span><span>Stealth</span><span class="text-[9px] text-slate-400">[X]</span>
+                    </button>
+                    <button id="act-bait" class="action-btn rounded-lg py-1 px-1.5 flex items-center justify-center gap-1 text-[10px] font-bold text-purple-300">
+                        <span>🍖</span><span>Bait</span><span class="text-[9px] text-slate-400">[H]</span>
+                    </button>
+                    <button id="act-bribe" class="action-btn rounded-lg py-1 px-1.5 flex items-center justify-center gap-1 text-[10px] font-bold text-amber-200">
+                        <span>🪙</span><span>Bribe 50g</span>
+                    </button>
+                </div>
             </div>
 
             <!-- MOBILE VIRTUAL JOYSTICK & ALTITUDE CONTROLS (Shown on touch / small screens) -->
@@ -427,6 +448,12 @@
             <div class="mt-4">
                 <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">3. Apex Weapons (1 Evo Pt to Unlock)</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="evo-weapon-grid"></div>
+            </div>
+
+            <!-- 4. Living Fortress: Scale Patching & Over-Plating -->
+            <div class="mt-4 pt-3 border-t border-slate-800">
+                <h3 class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">🛡️ Living Fortress: Scale Patching & Metallic Over-Plating</h3>
+                <div id="armor-forge-panel"></div>
             </div>
         </div>
     </div>

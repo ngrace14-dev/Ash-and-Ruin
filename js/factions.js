@@ -143,6 +143,10 @@ function broadcastDeed({ type, x, z, targetFaction, standingDelta = 0, dreadDelt
 // V Key: Sovereign Presence / Tyrant Extortion / Bandit Cult Subjugation Roar
 function performSovereignRoar() {
     if (!gameStarted || Player.isDead || Player.isComa || Player.cdRoar > 0 || Player.stamina < 10) return;
+    if (!Player.isManifested) {
+        logEvent('⚠️ Manifest into Deity Form [Q] to unleash your Sovereign Roar!', 'text-amber-300');
+        return;
+    }
     Player.isResting = false;
     Player.cdRoar = 4.0;
     Player.stamina -= 10;
@@ -207,11 +211,17 @@ function performSovereignRoar() {
     entities.forEach(e => {
         const d = Math.hypot(e.x - Player.x, e.z - Player.z);
         if (d > 52) return;
-        if ((Player.standings[e.faction] ?? 0) >= 35) {
+        if ((Player.standings[e.faction] ?? 0) >= 35 || e.faction === 'DRAGON_ALLY') {
             e.moraleBuff = 15;
             alliedBuffed++;
-        } else if (e.behavior === 'PREY' || (Player.mythos.dread >= 50 && e.hp < 100)) {
-            e.stunTimer = Math.max(e.stunTimer, 1.4);
+        } else if (!e.isBoss && !e.isSovereign && (e.behavior === 'PREY' || e.faction === 'BANDITS' || (Player.mythos.dread >= 40 && e.hp < 140))) {
+            // Directional Stampede Roar: flush herds & raiders away from your jaws for 6s!
+            const nx = (e.x - Player.x) / (d || 1);
+            const nz = (e.z - Player.z) / (d || 1);
+            e.stampedeTimer = 6.0;
+            e.stampedeVx = nx;
+            e.stampedeVz = nz;
+            e.stateLabel = 'Stampeding!';
         }
     });
     if (alliedBuffed > 0) {

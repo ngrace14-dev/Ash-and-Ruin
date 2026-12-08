@@ -135,6 +135,10 @@ const NPC_ARCHETYPES = {
     WYVERN: {
         name: 'Feral Crag-Wyvern', faction: 'WYVERNS', hp: 210, speed: 8.4, dmg: 24, range: 3.4,
         meat: 70, gold: 15, growthXP: 0.13, behavior: 'AGGRESSIVE', color: 0x365314, scale: 1.3
+    },
+    SCOUT: {
+        name: 'Kingdom Outrider Scout', faction: 'SILVERLANCE', hp: 90, speed: 6.8, dmg: 12, range: 18,
+        meat: 28, gold: 20, growthXP: 0.06, behavior: 'SCOUT', color: 0x38bdf8, scale: 0.98, projColor: 0xe2e8f0
     }
 };
 
@@ -191,4 +195,12 @@ function getTerrainHeight(x, z) {
 
     return h;
 }
+
+const MATERIAL_PROPS = {
+    GOLD:     { id: 'GOLD',     name: 'Gold Plate',    color: 0xfbbf24, metalness: 0.92, roughness: 0.12, weight: 0.04, heat: 1.00, bufferHp: 140, goldCost: 45, metalKey: null,       metalCost: 0, magicResist: 0.05 },
+    STEEL:    { id: 'STEEL',    name: 'Steel Plate',   color: 0x94a3b8, metalness: 0.78, roughness: 0.36, weight: 0.07, heat: 0.40, bufferHp: 240, goldCost: 70, metalKey: 'steel',    metalCost: 2, magicResist: 0.05 },
+    ARCANE:   { id: 'ARCANE',   name: 'Arcane Alloy',  color: 0xc084fc, metalness: 0.65, roughness: 0.18, weight: 0.02, heat: 0.65, bufferHp: 120, goldCost: 85, metalKey: 'arcane',   metalCost: 2, magicResist: 0.30 },
+    OBSIDIAN: { id: 'OBSIDIAN', name: 'Obsidian Slab', color: 0x1e293b, metalness: 0.28, roughness: 0.72, weight: 0.09, heat: 0.80, bufferHp: 320, goldCost: 95, metalKey: 'obsidian', metalCost: 2, magicResist: 0.15 }
+};
+
 
