@@ -236,15 +236,43 @@ const WarDirector = {
 
         if (this.ecoTimer >= 16) {
             this.ecoTimer = 0;
-            if (entities.filter(e => e.typeKey === 'STAG').length < 10) {
-                const a = Math.random() * Math.PI * 2;
-                spawnNPC('STAG', Math.cos(a) * 65 - 20, Math.sin(a) * 65 - 20);
+            const curTerr = typeof getTerrainType === 'function' ? getTerrainType(Player.x, Player.z) : 'CONTINENT_HEARTLAND';
+            if (curTerr === 'CONTINENT_HEARTLAND') {
+                if (entities.filter(e => e.typeKey === 'STAG').length < 10) {
+                    const a = Math.random() * Math.PI * 2;
+                    spawnNPC('STAG', Math.cos(a) * 65 - 20, Math.sin(a) * 65 - 20);
+                }
+                if (entities.filter(e => e.faction === 'BANDITS').length < 5) {
+                    spawnNPC('BANDIT', 16 + (Math.random() - 0.5) * 16, 182, 18, -12);
+                }
+                if (entities.filter(e => e.faction === 'WYVERNS').length < 2) {
+                    spawnNPC('WYVERN', 20 + (Math.random() - 0.5) * 60, -190, 10, -170);
+                }
+            } else if (curTerr !== 'OCEAN') {
+                // Prune stale far-away non-boss NPCs when exploring distant continents/islands
+                for (let k = entities.length - 1; k >= 0; k--) {
+                    const ent = entities[k];
+                    if (!ent.isBoss && !ent.isSovereign && !ent.isElderIntruder && Math.hypot(ent.x - Player.x, ent.z - Player.z) > 750) {
+                        scene.remove(ent.mesh);
+                        entities.splice(k, 1);
+                    }
+                }
+                const localCount = entities.filter(e => Math.hypot(e.x - Player.x, e.z - Player.z) < 180).length;
+                if (localCount < 6) {
+                    const a = Math.random() * Math.PI * 2;
+                    const sx = Player.x + Math.cos(a) * (45 + Math.random() * 55);
+                    const sz = Player.z + Math.sin(a) * (45 + Math.random() * 55);
+                    if (getTerrainType(sx, sz) === curTerr) {
+                        const pool = curTerr === 'CONTINENT_EMBERCROWN' ? ['WYVERN', 'BOAR', 'BANDIT', 'WARCHIEF']
+                            : (curTerr === 'CONTINENT_FROSTVEIL' ? ['STAG', 'KNIGHT', 'MAGE', 'SLAYER'] : ['STAG', 'BANDIT']);
+                        const pick = pool[Math.floor(Math.random() * pool.length)];
+                        spawnNPC(pick, sx, sz, sx, sz);
+                    }
+                }
             }
-            if (entities.filter(e => e.faction === 'BANDITS').length < 5) {
-                spawnNPC('BANDIT', 16 + (Math.random() - 0.5) * 16, 182, 18, -12);
-            }
-            if (entities.filter(e => e.faction === 'WYVERNS').length < 2) {
-                spawnNPC('WYVERN', 20 + (Math.random() - 0.5) * 60, -190, 10, -170);
+            if (Player.stageIdx >= 2 && Player.discoveredContinents && Player.discoveredContinents.length < 2 && WorldState.rumorCooldown <= 0) {
+                WorldState.rumorCooldown = 48;
+                logEvent('🧭 Migration Instinct: Heartland prey is thinning! Reach Adult (72%) and fly NE to Embercrown or SW to Frostveil!', 'text-sky-300');
             }
         }
 
@@ -288,7 +316,9 @@ const WarDirector = {
             spawnNPC('CROSSBOW', 160, -138, target.x, target.z, { destX: target.x, destZ: target.z, squadTag: 'WAR_SILVER' });
             spawnNPC('ARBALEST', -154, 158, target.x, target.z, { destX: target.x, destZ: target.z, squadTag: 'WAR_VAEL' });
 
-            logEvent(`⚔️ War Columns march on ${target.name}!`, 'text-slate-200');
+            if (Player.stageIdx >= 2 || Math.hypot(Player.x - target.x, Player.z - target.z) < 240) {
+                logEvent(`⚔️ War Columns march on ${target.name}!`, 'text-slate-200');
+            }
         } else if (WorldState.warPhase === 'MARCH') {
             WorldState.warPhase = 'BATTLE';
             WorldState.warTimer = 24;
@@ -433,6 +463,11 @@ function updateEntitiesAndCombat(dt) {
         }
 
         if (e.stunTimer > 0) continue;
+        if (e.isElderIntruder && typeof ElderDirector !== 'undefined') {
+            ElderDirector.updateEntity(e, dt);
+            continue;
+        }
+        if (e.isHerald && Player.herald && Player.herald.isMounted) continue;
         const speedMult = (e.chillTimer > 0 ? 0.5 : 1.0) * (e.moraleBuff > 0 ? 1.15 : 1.0);
         const dmgMult = e.moraleBuff > 0 ? 1.20 : 1.0;
 
@@ -594,6 +629,9 @@ function updateEntitiesAndCombat(dt) {
                             if (e.isSovereign || e.isPawnOfSovereign) {
                                 awardSovereignKill(target.ref);
                             }
+                            if (e.isHerald && typeof HeraldDirector !== 'undefined') {
+                                HeraldDirector.awardXP(target.ref.isBoss ? 65 : 35);
+                            }
                             const deadIdx = entities.indexOf(target.ref);
                             if (deadIdx !== -1) {
                                 const deadEnt = target.ref;
@@ -603,6 +641,7 @@ function updateEntitiesAndCombat(dt) {
                                 entities.splice(deadIdx, 1);
                                 if (deadIdx < i) i--;
                                 if (deadEnt.isSovereign) onSovereignDied(deadEnt);
+                                if (deadEnt.isHerald && typeof HeraldDirector !== 'undefined') HeraldDirector.onHeraldSlain(deadEnt);
                             }
                         }
                     }

@@ -126,6 +126,11 @@ const Player = {
         trophies: [],
         counterTraits: []
     },
+    herald: {
+        active: false, entityId: null, name: '', path: 'RIDER',
+        rank: 1, xp: 0, gearTier: 0, isMounted: false,
+        slayerPoints: 0, loyalty: 85, duelActive: false, boltCd: 0
+    },
 
     // Cooldowns
     cdBite: 0,
@@ -146,6 +151,7 @@ const Player = {
     equippedHide: null,
     unlockedWeapons: [],
     equippedWeapon: null,
+    discoveredContinents: ['HEARTLAND'],
     crucibles: { meteorOrAlphaEaten: false, bossOrDeity: false, titanOrCrusadeSurvived: false },
     evolution: {
         bodyPlan: 'PROTO',
@@ -163,6 +169,7 @@ const Player = {
         { id: 'drake',   text: 'Instinct: Reach 20% Maturity (Stage II: Drake)',        rewardGrowth: 0.06, rewardEvo: 1 },
         { id: 'fly',     text: 'Instinct: Take True Flight into the skies [Space]',     rewardGrowth: 0.07, rewardEvo: 1 },
         { id: 'plunder', text: 'Instinct: Intervene in a War Skirmish or Raid [V/E]',   rewardGrowth: 0.10, rewardEvo: 1 },
+        { id: 'migrate', text: 'Instinct: Reach Adult (72%) & Migrate Across Ocean!',   rewardGrowth: 0.14, rewardEvo: 1 },
         { id: 'apex',    text: 'Apex Goal: Conquer a Fortress Boss or Become Guardian!',rewardGrowth: 0.18, rewardEvo: 2 }
     ]
 };

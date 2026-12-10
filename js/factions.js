@@ -64,6 +64,7 @@ function areFactionsHostile(facA, facB) {
 
     if (facB === 'DRAGON') {
         if (facA === 'DRAGON_ALLY') return false;
+        if (facA === 'RIVAL_DRAGON') return false;
         if (facA === 'SOVEREIGN_HERO') return Player.sovereign.independent;
         if (facA === 'WYVERNS') return Player.standings.WYVERNS < 15;
         if (facA === 'BANDITS' && Player.cultSubjugated) return false;

@@ -557,6 +557,8 @@ function damageNPC(idx, dmg, isElemental) {
         scene.remove(e.mesh);
         entities.splice(idx, 1);
         if (e.isSovereign) onSovereignDied(e);
+        if (e.isElderIntruder && typeof ElderDirector !== 'undefined') ElderDirector.onElderSlain(e);
+        if (e.isHerald && typeof HeraldDirector !== 'undefined') HeraldDirector.onHeraldSlain(e);
     }
 }
 
@@ -736,6 +738,17 @@ function dropGoldBribe() {
     logEvent('🪙 Dropped a 50g Bribe Chest—nearby Soldiers & Bandits will clash over the gold!', 'text-amber-300');
 }
 
+function getRegionalGrowthMult(carcass) {
+    const tType = typeof getTerrainType === 'function' ? getTerrainType(Player.x, Player.z) : 'CONTINENT_HEARTLAND';
+    if (Player.stageIdx >= 2 && tType === 'CONTINENT_HEARTLAND' && carcass.faction === 'WILDLIFE') {
+        return { mult: 0.30, note: 'Heartland Over-Hunted (-70%)' };
+    }
+    if (['CONTINENT_EMBERCROWN', 'CONTINENT_FROSTVEIL', 'ISLAND'].includes(tType)) {
+        return { mult: 1.45, note: 'Unspoiled Frontier (+45%)' };
+    }
+    return { mult: 1.0, note: '' };
+}
+
 function performInteract() {
     if (!gameStarted || Player.isDead || Player.isComa) return;
 
@@ -753,7 +766,8 @@ function performInteract() {
         const c = carcasses[bestIdx];
         const fangBonus = Player.equippedWeapon === 'bloodfang' ? 1.15 : 1.0;
         const dietStatus = getDietStatus();
-        const gainedGrowth = c.growthXP * dietStatus.growthMult;
+        const reg = getRegionalGrowthMult(c);
+        const gainedGrowth = c.growthXP * dietStatus.growthMult * reg.mult;
         Player.hunger = Math.min(100, Player.hunger + c.meat * fangBonus);
 
         // Update 3 Nutritional Diet Axes (Diet Scarcity Steering: Stags=Protein, Wars=Vitality, Mages/Wyverns=Essence)
@@ -794,7 +808,7 @@ function performInteract() {
 
         SoundFX.playBite();
         spawnFloatingText(Player.x, Player.y + 2.0, Player.z, `+${(gainedGrowth * 100).toFixed(1)}% Growth`, '#4ade80');
-        logEvent(`🥩 Devoured ${c.name} (+${(gainedGrowth * 100).toFixed(1)}% Maturity • ${dietStatus.label}).`, 'text-emerald-300');
+        logEvent(`🥩 Devoured ${c.name} (+${(gainedGrowth * 100).toFixed(1)}% Maturity • ${dietStatus.label}${reg.note ? ` • ${reg.note}` : ''}).`, 'text-emerald-300');
 
         scene.remove(c.mesh);
         carcasses.splice(bestIdx, 1);
@@ -805,13 +819,20 @@ function performInteract() {
     }
 
     const dLake = Math.hypot(Player.x - 0, Player.z - 12);
-    if (dLake < 48 && Player.y < WATER_LEVEL + 2.5) {
+    const tType = typeof getTerrainType === 'function' ? getTerrainType(Player.x, Player.z) : 'CONTINENT_HEARTLAND';
+    const nearFrontierSpring = tType !== 'OCEAN' && tType !== 'CONTINENT_HEARTLAND' && Player.y < WATER_LEVEL + 3.0;
+    if ((dLake < 48 && Player.y < WATER_LEVEL + 2.5) || nearFrontierSpring) {
         Player.thirst = 100;
         Player.stamina = Math.min(Player.maxStamina, Player.stamina + 25);
         spawnFloatingText(Player.x, Player.y + 2, Player.z, '💧 Thirst Quenched!', '#38bdf8');
-        logEvent('💧 Drank cool water from Mirror Lake.', 'text-sky-300');
+        logEvent(nearFrontierSpring ? '💧 Drank from a fresh coastal spring.' : '💧 Drank cool water from Mirror Lake.', 'text-sky-300');
         if (Player.questIndex === 1) completeQuest();
         return;
+    }
+
+    if (typeof HeraldDirector !== 'undefined') {
+        const cand = HeraldDirector.getNearestCandidate(11);
+        if (cand && HeraldDirector.markHerald(cand.id, 'RIDER')) return;
     }
 
     logEvent('Nothing nearby to feast on or drink. Hunt prey or visit Mirror Lake!', 'text-slate-400');

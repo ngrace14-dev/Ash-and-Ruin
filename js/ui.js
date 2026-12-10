@@ -94,6 +94,18 @@ function updateHUD() {
         }
     }
 
+    const heraldBar = document.getElementById('hud-herald-bar');
+    if (heraldBar) {
+        if (Player.herald && Player.herald.active) {
+            const hEnt = typeof HeraldDirector !== 'undefined' ? HeraldDirector.getEntity() : null;
+            const pathTag = Player.herald.duelActive ? '⚔️ CHALLENGER DUEL' : (Player.herald.path === 'RIDER' ? (Player.herald.isMounted ? '🐉 Mounted [N]' : '🕊️ Rider [N Mount]') : '⚔️ Challenger');
+            heraldBar.classList.remove('hidden');
+            heraldBar.textContent = `${pathTag}: ${Player.herald.name} (Rk ${Player.herald.rank}/5${hEnt ? ` • ${Math.ceil(hEnt.hp)}HP` : ''})`;
+        } else {
+            heraldBar.classList.add('hidden');
+        }
+    }
+
     const pct = (Player.growth * 100).toFixed(1) + '%';
     document.getElementById('hud-growth-pct').textContent = Player.growthCap > 1.0 ? `${pct} / ${Math.round(Player.growthCap * 100)}%` : pct;
     document.getElementById('hud-growth-bar').style.width = `${Math.min(100, (Player.growth / Player.growthCap) * 100)}%`;
@@ -169,7 +181,12 @@ function updateHUD() {
     const flyMods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { canFly: true };
     document.getElementById('lbl-fly').textContent = Player.isFlying ? 'Flap' : ((STAGES[Player.stageIdx].canTrueFly && flyMods.canFly) ? 'Fly' : 'Leap');
     const nearLake = Math.hypot(Player.x, Player.z - 12) < 48 && Player.y < WATER_LEVEL + 2.5;
-    document.getElementById('lbl-interact').textContent = nearLake && (!nearestInspectedTarget || !nearestInspectedTarget.isCarcass) ? 'Drink' : 'Feast';
+    const tType = typeof getTerrainType === 'function' ? getTerrainType(Player.x, Player.z) : 'CONTINENT_HEARTLAND';
+    const nearSpring = tType !== 'OCEAN' && tType !== 'CONTINENT_HEARTLAND' && Player.y < WATER_LEVEL + 3.0;
+    const nearHeraldCand = typeof HeraldDirector !== 'undefined' && HeraldDirector.getNearestCandidate(11);
+    const interLbl = (nearLake || nearSpring) && (!nearestInspectedTarget || !nearestInspectedTarget.isCarcass) ? 'Drink'
+        : (nearHeraldCand && (!nearestInspectedTarget || !nearestInspectedTarget.isCarcass) ? 'Mark Herald' : 'Feast');
+    document.getElementById('lbl-interact').textContent = interLbl;
 
     const comaBanner = document.getElementById('coma-banner');
     if (Player.isComa) {
@@ -323,6 +340,27 @@ function renderMinimap() {
             ctx.arc(mx, my, 28 * scale, rAng - 0.55, rAng + 0.55);
             ctx.closePath();
             ctx.fill();
+        }
+        if (e.isElderIntruder) {
+            ctx.fillStyle = Math.sin(performance.now() * 0.01) > 0 ? '#ef4444' : '#fbbf24';
+            ctx.beginPath();
+            ctx.moveTo(mx, my - 5);
+            ctx.lineTo(mx + 4.5, my + 4);
+            ctx.lineTo(mx - 4.5, my + 4);
+            ctx.closePath();
+            ctx.fill();
+            return;
+        }
+        if (e.isHerald) {
+            ctx.fillStyle = Player.herald && Player.herald.duelActive ? '#ef4444' : '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(mx, my - 4.5);
+            ctx.lineTo(mx + 4, my);
+            ctx.lineTo(mx, my + 4.5);
+            ctx.lineTo(mx - 4, my);
+            ctx.closePath();
+            ctx.fill();
+            return;
         }
         if (e.isSovereign) {
             ctx.fillStyle = Player.sovereign.independent ? '#ef4444' : '#facc15';
@@ -631,7 +669,53 @@ function renderFactionsModal() {
 
     renderShadeRoster();
     renderResonancePanel();
+    if (typeof renderHeraldPanel === 'function') renderHeraldPanel();
     renderSovereignPanel();
+}
+
+function renderHeraldPanel() {
+    const container = document.getElementById('herald-panel');
+    if (!container || typeof HeraldDirector === 'undefined') return;
+
+    if (!Player.herald || !Player.herald.active) {
+        const unlocked = Player.stageIdx >= 2;
+        const cands = HeraldDirector.getCandidates(4);
+        let html = `<div class="text-[11px] text-slate-300 mb-2">${unlocked
+            ? 'Optional: Offer the Mark of the Scale ([E] nearby or pick below) to cultivate a Dragon Rider or Hero Challenger!'
+            : `🔒 Unlocks at <strong>Stage III: Young Wyrm (Sub-Adult)</strong> (Current: ${STAGES[Player.stageIdx].name}).`}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">`;
+        cands.forEach(c => {
+            html += `<div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-2">
+                <div><div class="font-cinzel font-bold text-xs text-sky-100">${c.name}</div><div class="text-[10px] text-slate-400">${FACTIONS[c.faction]?.short || c.faction} • ${Math.round(Math.hypot(c.x - Player.x, c.z - Player.z))}m</div></div>
+                <div class="flex gap-1">
+                    <button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-sky-300 ${unlocked ? '' : 'opacity-40'}" onclick="HeraldDirector.markHerald(${c.id},'RIDER')">Rider</button>
+                    <button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-amber-300 ${unlocked ? '' : 'opacity-40'}" onclick="HeraldDirector.markHerald(${c.id},'CHALLENGER')">Hero</button>
+                </div></div>`;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+        return;
+    }
+
+    const h = HeraldDirector.getEntity();
+    const rk = HERALD_RANKS[Math.min(HERALD_RANKS.length - 1, Player.herald.rank - 1)];
+    const isRider = Player.herald.path === 'RIDER';
+    container.innerHTML = `<div class="bg-slate-900/90 border ${Player.herald.duelActive ? 'border-red-500/70' : 'border-sky-500/40'} rounded-xl p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <div class="font-cinzel font-bold text-xs ${Player.herald.duelActive ? 'text-red-400' : 'text-sky-300'}">${Player.herald.name}</div>
+                <div class="text-[10px] text-slate-300">Rank ${Player.herald.rank}/5 (${rk.title}) • Path: <strong>${isRider ? '🐉 Dragon Rider' : '⚔️ Hero Challenger'}</strong> • XP ${Player.herald.xp}</div>
+                ${h ? `<div class="text-[10px] text-slate-400">HP ${Math.ceil(h.hp)}/${h.maxHp} • DMG ${h.dmg} • ${Player.herald.isMounted ? 'Mounted on Back' : h.stateLabel}</div>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                ${isRider ? `<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-sky-300" onclick="HeraldDirector.toggleMount()">${Player.herald.isMounted ? '🥾 Dismount [N]' : '🐉 Mount [N]'}</button>` : ''}
+                ${!Player.herald.duelActive ? `<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-amber-300" onclick="HeraldDirector.cultivate('gold')">🪙 Gift 30g</button>` : ''}
+                ${!Player.herald.duelActive ? `<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-slate-200" onclick="HeraldDirector.cultivate('steel')">⚙️ 1 Steel</button>` : ''}
+                ${!Player.herald.duelActive ? `<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-purple-300" onclick="HeraldDirector.sendTrial()">🔥 Trial (15🔥)</button>` : ''}
+                ${!Player.herald.duelActive ? `<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-orange-300" onclick="HeraldDirector.switchPath('${isRider ? 'CHALLENGER' : 'RIDER'}')">⇄ ${isRider ? 'To Hero' : 'To Rider'}</button>` : ''}
+                ${!isRider && !Player.herald.duelActive ? `<button class="action-btn rounded px-2 py-1 text-[10px] font-bold text-red-300" onclick="HeraldDirector.triggerHeroDuel()">⚔️ Duel Now</button>` : ''}
+            </div>
+        </div>
+    </div>`;
 }
 
 function renderResonancePanel() {

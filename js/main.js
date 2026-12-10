@@ -98,8 +98,9 @@ function updatePlayer(dt) {
     const coldStiffened = Player.isResting && Math.hypot(Player.x + 175, Player.z + 175) < 36 && Player.thermalComfort < 0.35;
     const hungerDrainMult = (Player.isResting && wellWarmed) ? 0.25 : 1.0;
 
+    const onOcean = typeof getTerrainType === 'function' && getTerrainType(Player.x, Player.z) === 'OCEAN';
     Player.hunger = Math.max(0, Player.hunger - dt * 0.30 * hungerDrainMult);
-    Player.thirst = Math.max(0, Player.thirst - dt * 0.38 * hungerDrainMult);
+    Player.thirst = Math.max(0, Player.thirst - dt * 0.38 * hungerDrainMult * (onOcean ? 1.35 : 1.0));
     if (Player.hunger <= 0 || Player.thirst <= 0) {
         Player.parts.core -= dt * 1.1;
         if (Player.parts.core <= -40) triggerPlayerDeath('Succumbed to starvation and dehydration.');
@@ -244,12 +245,32 @@ function updatePlayer(dt) {
         TitanHostSystem.update(dt, inputMag);
     }
 
+    if (typeof getTerrainType === 'function') {
+        const curTerr = getTerrainType(Player.x, Player.z);
+        if (curTerr === 'CONTINENT_EMBERCROWN' || curTerr === 'CONTINENT_FROSTVEIL') {
+            const cid = curTerr.replace('CONTINENT_', '');
+            if (Player.discoveredContinents && !Player.discoveredContinents.includes(cid)) {
+                Player.discoveredContinents.push(cid);
+                Player.evoPoints += 1;
+                Player.growth = Math.min(Player.growthCap, Player.growth + 0.08);
+                SoundFX.playMilestone();
+                const cName = cid === 'EMBERCROWN' ? 'Embercrown Caldera' : 'Frostveil Highlands';
+                logEvent(`🗺️ NEW CONTINENT DISCOVERED: ${cName}! (+1 Evo Pt, +8% Growth, +45% Frontier Prey)`, 'text-amber-300 font-bold');
+                if (typeof spawnFloatingText === 'function') spawnFloatingText(Player.x, Player.y + 4, Player.z, `DISCOVERED ${cName.toUpperCase()}!`, '#fbbf24');
+                const q = Player.quests[Player.questIndex];
+                if (q && q.id === 'migrate') completeQuest();
+                applyDragonAppearance();
+            }
+        }
+    }
+
     Player.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.x));
     Player.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.z));
 
     const groundY = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
     if (Player.isFlying) {
-        const drainMult = Player.equippedHide === 'skymembrane' ? 0.7 : 1.0;
+        const oceanDraft = (typeof getTerrainType === 'function' && getTerrainType(Player.x, Player.z) === 'OCEAN') ? 0.65 : 1.0;
+        const drainMult = (Player.equippedHide === 'skymembrane' ? 0.7 : 1.0) * oceanDraft;
         Player.stamina = Math.max(0, Player.stamina - 3.6 * drainMult * dt);
         Player.skills.wings = Math.min(50, Player.skills.wings + 0.07 * dt);
 
@@ -329,6 +350,7 @@ function setupInputHandlers() {
         if (e.code === 'Digit3') performTailSweep();
         if (e.code === 'Digit5') performWingAttack();
         if (e.code === 'KeyT' && !e.repeat) toggleWingBlock(true);
+        if (e.code === 'KeyN' && typeof HeraldDirector !== 'undefined') HeraldDirector.toggleMount();
         if (e.code === 'KeyV') performSovereignRoar();
         if (e.code === 'KeyB') performBind();
         if (e.code === 'KeyQ') toggleManifestation();
@@ -557,6 +579,9 @@ function respawnPlayer(keepProgress) {
         Player.growthCap = 1.00;
         Player.isWorldTitan = false;
         Player.crowsEyeActive = false;
+        Player.discoveredContinents = ['HEARTLAND'];
+        if (typeof ElderDirector !== 'undefined') ElderDirector.reset();
+        if (typeof HeraldDirector !== 'undefined') HeraldDirector.reset();
         Player.generation = 1;
         Player.successorWins = 0;
         Player.harpoonResist = 0;
@@ -638,6 +663,8 @@ function animate() {
     updateSovereignSystem(simDt);
     updateResonanceSystem(simDt);
     WarDirector.update(simDt);
+    if (typeof ElderDirector !== 'undefined') ElderDirector.update(simDt);
+    if (typeof HeraldDirector !== 'undefined') HeraldDirector.update(simDt);
     updateCamera(dt);
     updateHUD();
 

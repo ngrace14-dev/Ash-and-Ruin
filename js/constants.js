@@ -88,6 +88,7 @@ const FACTIONS = {
     BANDITS:     { id: 'BANDITS',     name: 'Ironfang Raider Clans',  color: '#fb923c', short: 'Ironfang' },
     SILVER_BOLT: { id: 'SILVER_BOLT', name: 'Guild of the Silver Bolt', color: '#38bdf8', short: 'Silver Bolt' },
     WYVERNS:     { id: 'WYVERNS',     name: 'Feral Crag-Wyverns',     color: '#ef4444', short: 'Wyverns' },
+    RIVAL_DRAGON:{ id: 'RIVAL_DRAGON',name: 'Rival Elder Dragons',    color: '#ef4444', short: 'Elder Wyrm' },
     SOVEREIGN_HERO: { id: 'SOVEREIGN_HERO', name: 'Sovereign Vanguard', color: '#facc15', short: 'Sovereign' },
     DRAGON_ALLY:    { id: 'DRAGON_ALLY',    name: 'Sworn Dragon-Knights', color: '#38bdf8', short: 'Dragon-Knight' },
     WILDLIFE:    { id: 'WILDLIFE',    name: 'Wild Fauna',             color: '#4ade80', short: 'Fauna' }
