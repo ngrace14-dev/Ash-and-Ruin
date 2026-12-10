@@ -67,12 +67,15 @@ function updatePlayer(dt) {
     Player.cdBreath = Math.max(0, Player.cdBreath - dt);
     Player.cdTail = Math.max(0, Player.cdTail - dt);
     Player.cdRoar = Math.max(0, Player.cdRoar - dt);
+    Player.cdWing = Math.max(0, (Player.cdWing || 0) - dt);
     Player.scentTimer = Math.max(0, Player.scentTimer - dt);
     Player.animAttackTimer = Math.max(0, Player.animAttackTimer - dt);
     Player.animBreathTimer = Math.max(0, Player.animBreathTimer - dt);
     Player.animTailTimer = Math.max(0, (Player.animTailTimer || 0) - dt);
     Player.animRoarTimer = Math.max(0, (Player.animRoarTimer || 0) - dt);
     Player.animJumpTimer = Math.max(0, (Player.animJumpTimer || 0) - dt);
+    Player.animWingAttackTimer = Math.max(0, (Player.animWingAttackTimer || 0) - dt);
+    if (Player.isFlying && Player.isBlocking) Player.isBlocking = false;
 
     // Diet gradual decay
     Player.diet.protein = Math.max(0, Player.diet.protein - dt * 0.16);
@@ -188,6 +191,7 @@ function updatePlayer(dt) {
     const clawPenalty = Player.parts.claws < Player.maxPartHp * 0.25 && !Player.isFlying ? 0.6 : 1.0;
 
     let baseSpeed = Player.isFlying ? (16.5 * zephyrBonus * modsMove.flightMult) : ((Player.isCrouching ? 5.6 : 9.5) * modsMove.groundMult);
+    if (Player.isBlocking && !Player.isFlying) baseSpeed *= 0.45;
     baseSpeed *= wingSkillBonus * clawPenalty * getActiveShadeAuraBonuses().speedMult * (1 - getArmorWeightPenalty());
     if (sprinting && inputMag > 0.1) {
         baseSpeed *= 1.48;
@@ -296,6 +300,8 @@ function setupInputHandlers() {
         if (e.code === 'Digit1') performBite();
         if (e.code === 'Digit2') performBreath();
         if (e.code === 'Digit3') performTailSweep();
+        if (e.code === 'Digit5') performWingAttack();
+        if (e.code === 'KeyT' && !e.repeat) toggleWingBlock(true);
         if (e.code === 'KeyV') performSovereignRoar();
         if (e.code === 'KeyB') performBind();
         if (e.code === 'KeyQ') toggleManifestation();
@@ -311,15 +317,24 @@ function setupInputHandlers() {
     });
     window.addEventListener('keyup', (e) => {
         Keys[e.code] = false;
+        if (e.code === 'KeyT') toggleWingBlock(false);
     });
 
     const canvas = renderer.domElement;
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousedown', (e) => {
+        if (e.button === 2) {
+            toggleWingBlock(true);
+            return;
+        }
         CamState.isDragging = true;
         CamState.lastX = e.clientX;
         CamState.lastY = e.clientY;
     });
-    window.addEventListener('mouseup', () => { CamState.isDragging = false; });
+    window.addEventListener('mouseup', (e) => {
+        if (e.button === 2) toggleWingBlock(false);
+        CamState.isDragging = false;
+    });
     window.addEventListener('mousemove', (e) => {
         if (!CamState.isDragging) return;
         const dx = e.clientX - CamState.lastX;
@@ -416,6 +431,8 @@ function setupInputHandlers() {
     bindAct('act-bite', performBite);
     bindAct('act-breath', performBreath);
     bindAct('act-tail', performTailSweep);
+    bindAct('act-wing', performWingAttack);
+    bindAct('act-block', () => toggleWingBlock());
     bindAct('act-roar', performSovereignRoar);
     bindAct('act-bind', performBind);
     bindAct('act-manifest', toggleManifestation);

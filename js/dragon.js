@@ -468,7 +468,9 @@ function buildDragonModel() {
         breathPhase: 0,
         prevYaw: Player.yaw,
         yawVel: 0,
-        gaitBlend: 0
+        gaitBlend: 0,
+        wingState: 'FURL',
+        wingUnfurl: 0
     };
 
     Player.y = getTerrainHeight(Player.x, Player.z);
@@ -1146,13 +1148,15 @@ function _animateDragonComaOrRest(dt, t, breath) {
 
         [dragonRefs.wingL, dragonRefs.wingR].forEach((w, wi) => {
             const side = wi === 0 ? 1 : -1;
-            w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, side * (0.28 + breath * 0.03), dt * 5);
-            w.pivot.rotation.y = THREE.MathUtils.lerp(w.pivot.rotation.y, side * 1.12, dt * 5);
-            w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, -0.35, dt * 5);
-            w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, -side * 1.48, dt * 5);
-            w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, side * 0.28, dt * 5);
-            w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, side * 1.55, dt * 5);
-            w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, -side * 0.22, dt * 5);
+            w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, side * (0.42 + breath * 0.02), dt * 5);
+            w.pivot.rotation.y = THREE.MathUtils.lerp(w.pivot.rotation.y, side * 1.24, dt * 5);
+            w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, -0.38, dt * 5);
+            w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, -side * 2.22, dt * 5);
+            w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, side * 0.40, dt * 5);
+            w.outerPivot.rotation.x = THREE.MathUtils.lerp(w.outerPivot.rotation.x, 0.24, dt * 5);
+            w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, side * 2.42, dt * 5);
+            w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, -side * 0.78, dt * 5);
+            w.wristPivot.rotation.x = THREE.MathUtils.lerp(w.wristPivot.rotation.x, -0.15, dt * 5);
         });
 
         dragonRefs.legRigs.forEach((lr) => {
@@ -1204,20 +1208,19 @@ function _computeDragonActionEnvelopes(t) {
         }
     }
 
-    let breathNeckX = 0, breathJaw = 0, breathWingFlare = 0;
+    let breathNeckX = 0, breathJaw = 0;
     if (Player.animBreathTimer > 0) {
         const u = 1 - Math.min(1, Player.animBreathTimer / 0.65);
         if (u < 0.20) {
             const k = u / 0.20;
-            breathNeckX = -0.26 * k; breathJaw = 0.35 * k; breathWingFlare = 0.20 * k;
+            breathNeckX = -0.26 * k; breathJaw = 0.35 * k;
         } else if (u < 0.82) {
             const pulse = Math.sin((u - 0.20) * 28) * 0.04;
-            breathNeckX = 0.14 + pulse; breathJaw = 0.68 + pulse; breathWingFlare = 0.28;
+            breathNeckX = 0.14 + pulse; breathJaw = 0.68 + pulse;
         } else {
             const k = (u - 0.82) / 0.18;
             breathNeckX = THREE.MathUtils.lerp(0.14, 0, k);
             breathJaw = THREE.MathUtils.lerp(0.68, 0.04, k);
-            breathWingFlare = THREE.MathUtils.lerp(0.28, 0, k);
         }
     }
 
@@ -1226,7 +1229,24 @@ function _computeDragonActionEnvelopes(t) {
         const u = 1 - Math.min(1, Player.animRoarTimer / 0.70);
         const env = u < 0.20 ? (u / 0.20) : (u < 0.75 ? 1.0 : (1 - u) / 0.25);
         roarPitch = -0.26 * env; roarNeckX = -0.34 * env;
-        roarJaw = (0.76 + Math.sin(t * 42) * 0.08) * env; roarWingFlare = 0.55 * env;
+        roarJaw = (0.76 + Math.sin(t * 42) * 0.08) * env; roarWingFlare = 0.72 * env;
+    }
+
+    let wingAttackFlare = 0, wingAttackSweep = 0;
+    if ((Player.animWingAttackTimer || 0) > 0) {
+        const u = 1 - Math.min(1, Player.animWingAttackTimer / 0.55);
+        if (u < 0.24) {
+            const k = u / 0.24;
+            wingAttackFlare = k; wingAttackSweep = 0.35 * k;
+        } else if (u < 0.68) {
+            const k = (u - 0.24) / 0.44;
+            wingAttackFlare = 1.0;
+            wingAttackSweep = THREE.MathUtils.lerp(0.35, -1.0, Math.sin(k * Math.PI * 0.5));
+        } else {
+            const k = (u - 0.68) / 0.32;
+            wingAttackFlare = 1.0 - k;
+            wingAttackSweep = THREE.MathUtils.lerp(-1.0, 0, k);
+        }
     }
 
     let tailWhipYaw = 0, tailBodyYaw = 0;
@@ -1256,8 +1276,9 @@ function _computeDragonActionEnvelopes(t) {
 
     return {
         biteNeckX, biteNeck2X, biteHeadX, biteJaw,
-        breathNeckX, breathJaw, breathWingFlare,
+        breathNeckX, breathJaw,
         roarPitch, roarNeckX, roarJaw, roarWingFlare,
+        wingAttackFlare, wingAttackSweep,
         tailWhipYaw, tailBodyYaw, jumpCrouch, jumpExtend
     };
 }
@@ -1267,10 +1288,18 @@ function _animateDragonWingsAndLegs(dt, t, moveMag, breath, st, act, crouchFacto
     const rCrippled = Player.parts.rwing < Player.maxPartHp * 0.22;
     const diveBlend = Player.isFlying ? THREE.MathUtils.clamp((-Player.vy - 2.5) / 6.0, 0, 1) : 0;
 
+    // Wing-State Controller: Default FURL; only unfurls for Flight, Wing Attack, Block, or Roar/Jump
+    const wingState = Player.isFlying ? 'FLIGHT'
+        : ((Player.animWingAttackTimer || 0) > 0 ? 'WING_ATTACK'
+        : (Player.isBlocking ? 'BLOCK'
+        : (((Player.animRoarTimer || 0) > 0 || (Player.animJumpTimer || 0) > 0) ? 'ROAR' : 'FURL')));
+    st.wingState = wingState;
+    st.wingUnfurl = THREE.MathUtils.lerp(st.wingUnfurl || 0, wingState === 'FURL' ? 0 : 1, dt * (wingState === 'FURL' ? 6 : 11));
+
     [dragonRefs.wingL, dragonRefs.wingR].forEach((w, wi) => {
         const side = wi === 0 ? 1 : -1;
         const crippled = wi === 0 ? lCrippled : rCrippled;
-        if (Player.isFlying) {
+        if (wingState === 'FLIGHT') {
             const s = Math.sin(st.flapPhase), c = Math.cos(st.flapPhase);
             const upRecover = Math.max(0, c);
             const amp = crippled ? 0.28 : 1.0;
@@ -1291,30 +1320,63 @@ function _animateDragonWingsAndLegs(dt, t, moveMag, breath, st, act, crouchFacto
             w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, THREE.MathUtils.lerp(fPivX, dPivX, diveBlend), dt * 12);
             w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, THREE.MathUtils.lerp(fOutZ, dOutZ, diveBlend), dt * 12);
             w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, THREE.MathUtils.lerp(fOutY, dOutY, diveBlend), dt * 12);
+            w.outerPivot.rotation.x = THREE.MathUtils.lerp(w.outerPivot.rotation.x, 0, dt * 12);
             w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, THREE.MathUtils.lerp(fWriZ, dWriZ, diveBlend), dt * 12);
             w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, THREE.MathUtils.lerp(fWriY, dWriY, diveBlend), dt * 12);
+            w.wristPivot.rotation.x = THREE.MathUtils.lerp(w.wristPivot.rotation.x, 0, dt * 12);
+        } else if (wingState === 'BLOCK') {
+            w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, side * 0.14, dt * 12);
+            w.pivot.rotation.y = THREE.MathUtils.lerp(w.pivot.rotation.y, side * -0.45, dt * 12);
+            w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, 0.15, dt * 12);
+            w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, -side * 0.72, dt * 12);
+            w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, side * 0.18, dt * 12);
+            w.outerPivot.rotation.x = THREE.MathUtils.lerp(w.outerPivot.rotation.x, 0.12, dt * 12);
+            w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, side * 0.35, dt * 12);
+            w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, -side * 0.55, dt * 12);
+            w.wristPivot.rotation.x = THREE.MathUtils.lerp(w.wristPivot.rotation.x, 0.08, dt * 12);
+        } else if (wingState === 'WING_ATTACK') {
+            const uf = act.wingAttackFlare, sw = act.wingAttackSweep;
+            w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, side * (0.58 - uf * 0.44), dt * 16);
+            w.pivot.rotation.y = THREE.MathUtils.lerp(w.pivot.rotation.y, side * (1.18 * (1 - uf) + sw * 0.72), dt * 16);
+            w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, -0.36 * (1 - uf) + 0.12 * uf, dt * 16);
+            w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, -side * (2.15 * (1 - uf) + 0.15 * uf), dt * 16);
+            w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, side * (0.42 * (1 - uf) + 0.15 * uf), dt * 16);
+            w.outerPivot.rotation.x = THREE.MathUtils.lerp(w.outerPivot.rotation.x, 0.24 * (1 - uf), dt * 16);
+            w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, side * (2.38 * (1 - uf) + 0.10 * uf), dt * 16);
+            w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, -side * (0.72 * (1 - uf)), dt * 16);
+            w.wristPivot.rotation.x = THREE.MathUtils.lerp(w.wristPivot.rotation.x, -0.15 * (1 - uf), dt * 16);
         } else {
-            const flare = Math.max(act.breathWingFlare, act.roarWingFlare);
-            const cDrop = crippled ? -0.45 : 0;
-            w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, side * (0.42 + breath * 0.03 + flare * 0.35 + cDrop), dt * 8);
-            w.pivot.rotation.y = THREE.MathUtils.lerp(w.pivot.rotation.y, side * (0.90 - flare * 0.55 - moveMag * 0.08), dt * 8);
-            w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, -0.28 + flare * 0.18, dt * 8);
-            w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, -side * (1.35 - flare * 0.85), dt * 8);
-            w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, side * (0.35 - flare * 0.20 + cDrop * 0.5), dt * 8);
-            w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, side * (1.45 - flare * 0.95), dt * 8);
-            w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, -side * (0.24 - flare * 0.15), dt * 8);
+            const flare = Math.min(1, Math.max(act.roarWingFlare, act.jumpExtend));
+            const cDrop = crippled ? -0.35 : 0;
+            const crouchTuck = crouchFactor * 0.14;
+            w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, side * (0.58 + breath * 0.02 - flare * 0.12 + cDrop - crouchTuck), dt * 7);
+            w.pivot.rotation.y = THREE.MathUtils.lerp(w.pivot.rotation.y, side * (1.18 - flare * 0.92 + crouchTuck * 0.4), dt * 7);
+            w.pivot.rotation.x = THREE.MathUtils.lerp(w.pivot.rotation.x, -0.36 + flare * 0.30, dt * 7);
+            w.outerPivot.rotation.y = THREE.MathUtils.lerp(w.outerPivot.rotation.y, -side * (2.15 - flare * 1.85), dt * 7);
+            w.outerPivot.rotation.z = THREE.MathUtils.lerp(w.outerPivot.rotation.z, side * (0.42 - flare * 0.28 + cDrop * 0.4), dt * 7);
+            w.outerPivot.rotation.x = THREE.MathUtils.lerp(w.outerPivot.rotation.x, 0.24 * (1 - flare), dt * 7);
+            w.wristPivot.rotation.y = THREE.MathUtils.lerp(w.wristPivot.rotation.y, side * (2.38 - flare * 2.05), dt * 7);
+            w.wristPivot.rotation.z = THREE.MathUtils.lerp(w.wristPivot.rotation.z, -side * (0.72 - flare * 0.65), dt * 7);
+            w.wristPivot.rotation.x = THREE.MathUtils.lerp(w.wristPivot.rotation.x, -0.15 * (1 - flare), dt * 7);
         }
     });
 
     if (dragonRefs.morphHooks && dragonRefs.morphHooks.extraWings.length > 0) {
         dragonRefs.morphHooks.extraWings.forEach(({ pivot, side }) => {
-            if (Player.isFlying) {
+            if (wingState === 'FLIGHT') {
                 const s2 = Math.sin(st.flapPhase - 0.55);
                 pivot.rotation.z = THREE.MathUtils.lerp(pivot.rotation.z, side * (0.08 + s2 * 0.52), dt * 12);
                 pivot.rotation.y = THREE.MathUtils.lerp(pivot.rotation.y, side * 0.25, dt * 12);
+            } else if (wingState === 'BLOCK') {
+                pivot.rotation.z = THREE.MathUtils.lerp(pivot.rotation.z, side * 0.16, dt * 10);
+                pivot.rotation.y = THREE.MathUtils.lerp(pivot.rotation.y, side * -0.32, dt * 10);
+            } else if (wingState === 'WING_ATTACK') {
+                pivot.rotation.z = THREE.MathUtils.lerp(pivot.rotation.z, side * 0.22, dt * 14);
+                pivot.rotation.y = THREE.MathUtils.lerp(pivot.rotation.y, side * act.wingAttackSweep * 0.55, dt * 14);
             } else {
-                pivot.rotation.z = THREE.MathUtils.lerp(pivot.rotation.z, side * (0.36 + breath * 0.03), dt * 8);
-                pivot.rotation.y = THREE.MathUtils.lerp(pivot.rotation.y, side * 0.95, dt * 8);
+                const flare = Math.min(1, Math.max(act.roarWingFlare, act.jumpExtend));
+                pivot.rotation.z = THREE.MathUtils.lerp(pivot.rotation.z, side * (0.50 + breath * 0.02), dt * 7);
+                pivot.rotation.y = THREE.MathUtils.lerp(pivot.rotation.y, side * (1.22 - flare * 0.85), dt * 7);
             }
         });
     }
@@ -1462,7 +1524,10 @@ function animateDragonRig(dt, moveMag, sprinting) {
         RigAnimator.update(dragonRefs.customGlbMesh, {
             moveMag,
             isFlying: Player.isFlying,
-            isAttacking: Player.animAttackTimer > 0 || Player.animBreathTimer > 0 || (Player.animRoarTimer || 0) > 0,
+            isAttacking: Player.animAttackTimer > 0 || Player.animBreathTimer > 0,
+            isWingAttacking: (Player.animWingAttackTimer || 0) > 0,
+            isRoaring: (Player.animRoarTimer || 0) > 0 || (Player.animJumpTimer || 0) > 0,
+            isBlocking: !!Player.isBlocking,
             isTailSweeping: (Player.animTailTimer || 0) > 0,
             isResting: Player.isResting,
             isComa: Player.isComa,

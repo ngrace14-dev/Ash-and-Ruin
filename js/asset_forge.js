@@ -178,6 +178,9 @@ const RigAnimator = {
         const moveMag = Math.min(1, state.moveMag || 0);
         const isFlying = !!state.isFlying;
         const isAttacking = !!state.isAttacking;
+        const isWingAttacking = !!state.isWingAttacking;
+        const isRoaring = !!state.isRoaring;
+        const isBlocking = !!state.isBlocking;
         const isTailSweeping = !!state.isTailSweeping;
         const isResting = !!state.isResting;
         const isComa = !!state.isComa;
@@ -269,13 +272,20 @@ const RigAnimator = {
                     this.rotateBoneCharAxis(b, fwd, sideSign * (0.12 + s * 0.50 - upFold * 0.14 * idx), qTmp);
                     this.rotateBoneCharAxis(b, up, sideSign * (0.12 - c * 0.22), qTmp);
                     this.rotateBoneCharAxis(b, right, -c * 0.18, qTmp);
-                } else if (isResting) {
-                    this.rotateBoneCharAxis(b, fwd, sideSign * (idx === 0 ? 0.28 : -0.35), qTmp);
-                    this.rotateBoneCharAxis(b, up, sideSign * 0.85, qTmp);
+                } else if (isBlocking) {
+                    this.rotateBoneCharAxis(b, fwd, sideSign * (idx === 0 ? 0.14 : -0.45), qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * -0.48, qTmp);
+                } else if (isWingAttacking) {
+                    const sweep = Math.sin(t * 16) * 0.65;
+                    this.rotateBoneCharAxis(b, fwd, sideSign * 0.18, qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * sweep, qTmp);
+                } else if (isRoaring) {
+                    this.rotateBoneCharAxis(b, fwd, sideSign * 0.45, qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * 0.18, qTmp);
                 } else {
-                    const flare = isAttacking ? 0.35 : 0;
-                    this.rotateBoneCharAxis(b, fwd, sideSign * (0.36 + breath * 0.03 + flare), qTmp);
-                    this.rotateBoneCharAxis(b, up, sideSign * (0.68 - flare * 0.45), qTmp);
+                    // Default closed furled posture (even while walking, resting, biting, or breathing)
+                    this.rotateBoneCharAxis(b, fwd, sideSign * (idx === 0 ? 0.56 : -0.62) + sideSign * breath * 0.02, qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * (idx === 0 ? 1.16 : -1.10), qTmp);
                 }
                 this.applyBoneTarget(b, qTmp, alpha);
             });

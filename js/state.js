@@ -98,6 +98,7 @@ const Player = {
     // States
     isFlying: false,
     isResting: false,
+    isBlocking: false,
     isComa: false,
     comaTimer: 0,
     isDead: false,
@@ -128,11 +129,13 @@ const Player = {
     cdBreath: 0,
     cdTail: 0,
     cdRoar: 0,
+    cdWing: 0,
     animAttackTimer: 0,
     animBreathTimer: 0,
     animTailTimer: 0,
     animRoarTimer: 0,
     animJumpTimer: 0,
+    animWingAttackTimer: 0,
 
     // Equipped Evolution Mutations & Future Crucible Schema
     lineage: 'infernal',

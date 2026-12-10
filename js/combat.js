@@ -190,9 +190,18 @@ function applyLocationalDamageToPlayer(rawDmg, isMagic, attackerName) {
         mult *= Math.max(0.4, 1 - Player.harpoonResist);
     }
 
+    const wingGuardReady = Player.isBlocking && !Player.isFlying && !Player.isComa &&
+        Player.parts.lwing >= Player.maxPartHp * 0.22 && Player.parts.rwing >= Player.maxPartHp * 0.22;
+    if (wingGuardReady) {
+        mult *= (isMagic ? 0.65 : 0.45);
+        Player.stamina = Math.max(0, Player.stamina - 4);
+    }
+
     const roll = Math.random();
     let part = 'core';
-    if (Player.isFlying) {
+    if (wingGuardReady) {
+        part = roll < 0.45 ? 'lwing' : (roll < 0.90 ? 'rwing' : 'core');
+    } else if (Player.isFlying) {
         if (roll < 0.28) part = 'lwing';
         else if (roll < 0.56) part = 'rwing';
         else if (roll < 0.78) part = 'core';
@@ -431,6 +440,60 @@ function performTailSweep() {
             damageNPC(i, dmg, false);
         }
     }
+}
+
+function performWingAttack() {
+    if (!gameStarted || Player.isDead || Player.isComa || (Player.cdWing || 0) > 0 || Player.stamina < 14) return;
+    if (Player.parts.lwing < Player.maxPartHp * 0.22 && Player.parts.rwing < Player.maxPartHp * 0.22) {
+        logEvent('⚠️ Both wings crippled! Cannot execute Wing Buffet!', 'text-red-300');
+        return;
+    }
+    Player.isResting = false;
+    Player.isBlocking = false;
+    Player.cdWing = 2.4;
+    Player.stamina -= 14;
+    Player.animWingAttackTimer = 0.55;
+    SoundFX.playWing();
+
+    const scaleMult = 0.75 + Player.growth * 1.75;
+    const wingMult = 1 + (Player.skills.wings - 1) * 0.03;
+    const dmg = 14 * scaleMult * wingMult * getActiveShadeAuraBonuses().dmgMult;
+    const radius = 4.8 + Player.growth * 4.5;
+    const fwdX = Math.sin(Player.yaw), fwdZ = Math.cos(Player.yaw);
+
+    spawnParticleBurst(Player.x + fwdX * 1.5, Player.y + 1.2, Player.z + fwdZ * 1.5, 0xe2e8f0, 10, 6.5);
+    for (let i = entities.length - 1; i >= 0; i--) {
+        const e = entities[i];
+        const dx = e.x - Player.x;
+        const dz = e.z - Player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= radius && Math.abs(e.y - Player.y) < 5) {
+            const dot = (dx * fwdX + dz * fwdZ) / (dist || 1);
+            if (dot > -0.15) {
+                const nx = dx / (dist || 1), nz = dz / (dist || 1);
+                e.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, e.x + nx * 5.2));
+                e.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, e.z + nz * 5.2));
+                e.stunTimer = Math.max(e.stunTimer || 0, 1.1);
+                damageNPC(i, dmg, false);
+            }
+        }
+    }
+    Player.skills.wings = Math.min(50, Player.skills.wings + 0.18);
+}
+
+function toggleWingBlock(forceState = null) {
+    if (!gameStarted || Player.isDead || Player.isComa || Player.isFlying) {
+        Player.isBlocking = false;
+        return;
+    }
+    Player.isResting = false;
+    const next = forceState !== null ? !!forceState : !Player.isBlocking;
+    if (next && (Player.parts.lwing < Player.maxPartHp * 0.22 || Player.parts.rwing < Player.maxPartHp * 0.22)) {
+        if (forceState === null) logEvent('⚠️ Wing crippled! Cannot raise Wing Guard!', 'text-red-300');
+        Player.isBlocking = false;
+        return;
+    }
+    Player.isBlocking = next;
 }
 
 function damageNPC(idx, dmg, isElemental) {
