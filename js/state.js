@@ -130,6 +130,9 @@ const Player = {
     cdRoar: 0,
     animAttackTimer: 0,
     animBreathTimer: 0,
+    animTailTimer: 0,
+    animRoarTimer: 0,
+    animJumpTimer: 0,
 
     // Equipped Evolution Mutations & Future Crucible Schema
     lineage: 'infernal',

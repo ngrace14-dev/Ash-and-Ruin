@@ -400,6 +400,7 @@ function performTailSweep() {
     Player.isResting = false;
     Player.cdTail = 2.2;
     Player.stamina -= 16;
+    Player.animTailTimer = 0.55;
     SoundFX.playWing();
 
     const maceBonus = Player.equippedWeapon === 'tailmace' ? 1.65 : 1.0;
@@ -759,11 +760,13 @@ function toggleFlightOrLeap() {
             Player.isFlying = true;
             Player.vy = 6.5;
             Player.stamina -= 8;
+            Player.animJumpTimer = 0.45;
             SoundFX.playWing();
             if (Player.questIndex === 3) completeQuest();
         } else if (Player.stamina >= 6) {
             Player.vy = 7.0;
             Player.stamina -= 5;
+            Player.animJumpTimer = 0.32;
             SoundFX.playWing();
         }
     } else {
@@ -771,6 +774,7 @@ function toggleFlightOrLeap() {
         if (Player.y - groundY < 1.0 && Player.stamina >= 12) {
             Player.vy = 8.2;
             Player.stamina -= 12;
+            Player.animJumpTimer = 0.45;
             SoundFX.playWing();
             spawnFloatingText(Player.x, Player.y + 1.8, Player.z, 'Wing Leap! (Fly at Stage II)', '#7dd3fc');
         }

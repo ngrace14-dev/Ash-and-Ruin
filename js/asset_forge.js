@@ -59,49 +59,74 @@ const activeMixers = [];
 const REMOVED_MANIFEST_KEY = 'sor_removed_manifest_slots';
 
 const RigAnimator = {
-    analyzeSkeleton(root, box, size, isDragon) {
+    rotateBoneCharAxis(bone, charAxis, angleRad, targetQuat) {
+        const restCharQuat = bone.userData.restCharQuat;
+        if (!restCharQuat || Math.abs(angleRad) < 1e-6) return;
+        const localAxis = charAxis.clone().applyQuaternion(restCharQuat.clone().invert()).normalize();
+        const deltaQ = new THREE.Quaternion().setFromAxisAngle(localAxis, angleRad);
+        targetQuat.multiply(deltaQ);
+    },
+
+    applyBoneTarget(bone, targetQuat, alpha) {
+        if (bone.quaternion.dot(targetQuat) < 0) {
+            targetQuat.set(-targetQuat.x, -targetQuat.y, -targetQuat.z, -targetQuat.w);
+        }
+        bone.quaternion.slerp(targetQuat, alpha);
+    },
+
+    analyzeSkeleton(root, box, size, isDragon, rotY = 0) {
+        const invRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -rotY);
         const rig = {
             hips: [], spine: [], neck: [], head: [], jaw: [],
             wingsL: [], wingsR: [], armsL: [], armsR: [],
-            legsL: [], legsR: [], tail: [], allBones: []
+            legsL: [], legsR: [], tail: [], allBones: [],
+            isDragon: !!isDragon,
+            charForward: new THREE.Vector3(0, 0, 1).applyQuaternion(invRot).normalize(),
+            charRight: new THREE.Vector3(-1, 0, 0).applyQuaternion(invRot).normalize(),
+            charUp: new THREE.Vector3(0, 1, 0)
         };
         const center = new THREE.Vector3();
         box.getCenter(center);
 
         root.updateMatrixWorld(true);
+        const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+        const charMat = new THREE.Matrix4();
         const wp = new THREE.Vector3();
 
         root.traverse((node) => {
             if (!node.isBone) return;
             node.userData.restRot = node.rotation.clone();
+            node.userData.restQuat = node.quaternion.clone();
             node.userData.restPos = node.position.clone();
+            charMat.multiplyMatrices(rootInv, node.matrixWorld);
+            node.userData.restCharQuat = new THREE.Quaternion().setFromRotationMatrix(charMat);
             rig.allBones.push(node);
 
             const n = (node.name || '').toLowerCase();
-            const isLeft = /(\bleft|\bl_|_l\b|\.l\b|left|mixamorigleft)/.test(n);
-            const isRight = /(\bright|\br_|_r\b|\.r\b|right|mixamorigright)/.test(n);
+            const isLeft = /(\bleft|\bl_|_l\b|\.l\b|-l\b|mixamorigleft|left_)/.test(n);
+            const isRight = /(\bright|\br_|_r\b|\.r\b|-r\b|mixamorigright|right_)/.test(n);
 
-            if (/jaw|mandible|mouth/.test(n)) { rig.jaw.push(node); return; }
-            if (/head/.test(n)) { rig.head.push(node); return; }
-            if (/neck/.test(n)) { rig.neck.push(node); return; }
-            if (/tail/.test(n)) { rig.tail.push(node); return; }
-            if (/wing|pinion|membrane/.test(n)) {
+            if (/jaw|mandible|mouth|chin/.test(n)) { rig.jaw.push(node); return; }
+            if (/head|skull|cranium/.test(n)) { rig.head.push(node); return; }
+            if (/neck|cervical/.test(n)) { rig.neck.push(node); return; }
+            if (/tail|caudal/.test(n)) { rig.tail.push(node); return; }
+            if (/wing|pinion|membrane|feather/.test(n)) {
                 if (isRight) rig.wingsR.push(node);
                 else rig.wingsL.push(node);
                 return;
             }
-            if (/thigh|calf|shin|foot|toe|knee|upleg|leg/.test(n) && !/hips|pelvis/.test(n)) {
+            if (/thigh|calf|shin|foot|toe|knee|upleg|leg|hock|hind/.test(n) && !/hips|pelvis/.test(n)) {
                 if (isRight) rig.legsR.push(node);
                 else rig.legsL.push(node);
                 return;
             }
-            if (/arm|shoulder|forearm|hand|clavicle/.test(n)) {
+            if (/arm|shoulder|forearm|hand|clavicle|wrist|fore/.test(n)) {
                 if (isRight) rig.armsR.push(node);
                 else rig.armsL.push(node);
                 return;
             }
             if (/hips|pelvis|root/.test(n)) { rig.hips.push(node); return; }
-            if (/spine|torso|chest|back/.test(n)) { rig.spine.push(node); return; }
+            if (/spine|torso|chest|back|lumbar|thorax/.test(n)) { rig.spine.push(node); return; }
 
             // Spatial fallback for unnamed simple-rigged bones (e.g. Bone_001)
             node.getWorldPosition(wp);
@@ -123,6 +148,11 @@ const RigAnimator = {
             }
         });
 
+        rig.validation = {
+            hasCore: rig.allBones.length === 0 || ((rig.hips.length + rig.spine.length) > 0 && (rig.head.length + rig.neck.length) > 0),
+            boneCount: rig.allBones.length,
+            tier: rig.allBones.length >= 18 ? 1 : (rig.allBones.length >= 8 ? 2 : 3)
+        };
         return rig;
     },
     mapClipRoles(animations, mixer) {
@@ -145,12 +175,15 @@ const RigAnimator = {
     update(wrapper, state, dt, seed = 0) {
         if (!wrapper || !wrapper.userData) return;
         const t = performance.now() * 0.001 + seed;
-        const moveMag = state.moveMag || 0;
+        const moveMag = Math.min(1, state.moveMag || 0);
         const isFlying = !!state.isFlying;
         const isAttacking = !!state.isAttacking;
+        const isTailSweeping = !!state.isTailSweeping;
         const isResting = !!state.isResting;
         const isComa = !!state.isComa;
         const isSprinting = !!state.isSprinting;
+        const isCrouching = !!state.isCrouching;
+        const growth = state.growth || 0.2;
 
         const roles = wrapper.userData.clipRoles;
         if (roles && roles.all.length > 1) {
@@ -171,68 +204,129 @@ const RigAnimator = {
         const hasMultiClips = roles && roles.all.length > 1;
         if (!rig || rig.allBones.length === 0 || hasMultiClips) return;
 
-        const strideSpeed = isSprinting ? 13 : 8.5;
-        const stride = Math.sin(t * strideSpeed) * Math.min(1, moveMag);
+        const st = wrapper.userData.animState || (wrapper.userData.animState = { walkPhase: seed, flapPhase: seed, breathPhase: seed });
+        const freqScale = 1 / Math.sqrt(0.75 + growth * 0.65);
+        const strideFreq = (isSprinting ? 11.2 : (isCrouching ? 5.5 : 7.4)) * freqScale;
+        if (!isFlying && moveMag > 0.08 && !isResting && !isComa) {
+            st.walkPhase = (st.walkPhase + dt * strideFreq * (0.45 + 0.55 * moveMag)) % (Math.PI * 2);
+        }
+        const flapFreq = (isSprinting ? 8.2 : 5.8) * freqScale;
+        if (isFlying) st.flapPhase = (st.flapPhase + dt * flapFreq) % (Math.PI * 2);
+        st.breathPhase = (st.breathPhase + dt * (isResting ? 1.4 : 2.1) * freqScale) % (Math.PI * 2);
+
+        const breath = Math.sin(st.breathPhase);
+        const fwd = rig.charForward;
+        const right = rig.charRight;
+        const up = rig.charUp;
+        const qTmp = new THREE.Quaternion();
+        const alpha = Math.min(1, dt * 12);
+        const isQuad = rig.isDragon || (rig.armsL.length > 0 && rig.legsL.length > 0 && rig.tail.length > 0);
+
+        const phaseBL = st.walkPhase;
+        const phaseFL = st.walkPhase + (isQuad ? Math.PI * 0.5 : Math.PI);
+        const phaseBR = st.walkPhase + Math.PI;
+        const phaseFR = st.walkPhase + (isQuad ? Math.PI * 1.5 : 0);
 
         rig.spine.forEach((b, idx) => {
-            const rr = b.userData.restRot;
-            const breath = Math.sin(t * 2.4 + idx) * 0.03;
-            const restCurl = isResting ? 0.14 : (isComa ? 0.25 : 0);
-            b.rotation.x = rr.x + breath + restCurl + (isAttacking ? 0.12 : 0);
-            b.rotation.y = rr.y + Math.sin(t * 2.0) * 0.03 * moveMag;
+            qTmp.copy(b.userData.restQuat);
+            const pitch = breath * 0.025 + (isResting ? 0.12 : (isComa ? 0.22 : (isCrouching ? 0.10 : 0))) + (isAttacking ? -0.10 : 0);
+            const yaw = (moveMag > 0.08 ? Math.sin(st.walkPhase) * 0.04 * moveMag : 0) + (isTailSweeping ? Math.sin(t * 14) * 0.14 : 0);
+            this.rotateBoneCharAxis(b, right, pitch * (idx === 0 ? 1 : 0.6), qTmp);
+            this.rotateBoneCharAxis(b, up, yaw, qTmp);
+            this.applyBoneTarget(b, qTmp, alpha);
         });
 
-        rig.neck.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = rr.x + (isAttacking ? 0.28 : (isResting ? 0.25 : Math.sin(t * 2.2) * 0.04));
+        rig.neck.forEach((b, idx) => {
+            qTmp.copy(b.userData.restQuat);
+            const pitch = isAttacking ? 0.18 : (isResting ? -0.22 : (isCrouching ? -0.14 : breath * 0.03));
+            this.rotateBoneCharAxis(b, right, pitch * (idx === 0 ? 1 : 0.7), qTmp);
+            this.applyBoneTarget(b, qTmp, alpha);
         });
 
         rig.head.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = rr.x + (isAttacking ? -0.18 : Math.sin(t * 1.8) * 0.05);
-            b.rotation.y = rr.y + Math.sin(t * 1.3) * 0.08 * (1 - moveMag);
+            qTmp.copy(b.userData.restQuat);
+            const pitch = isAttacking ? -0.14 : (isResting ? 0.18 : breath * 0.04);
+            const yaw = Math.sin(t * 1.2) * 0.08 * (1 - moveMag);
+            this.rotateBoneCharAxis(b, right, pitch, qTmp);
+            this.rotateBoneCharAxis(b, up, yaw, qTmp);
+            this.applyBoneTarget(b, qTmp, alpha);
         });
 
         rig.jaw.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = THREE.MathUtils.lerp(b.rotation.x, rr.x + (isAttacking ? 0.55 : 0.04), dt * 14);
+            qTmp.copy(b.userData.restQuat);
+            this.rotateBoneCharAxis(b, right, isAttacking ? -0.52 : -0.04, qTmp);
+            this.applyBoneTarget(b, qTmp, Math.min(1, dt * 16));
         });
 
-        rig.wingsL.forEach((b, idx) => {
-            const rr = b.userData.restRot;
-            const flap = isFlying ? Math.sin(t * (isSprinting ? 9.5 : 6.5) - idx * 0.3) * 0.52 : (isResting ? -0.45 : 0.08 + Math.sin(t * 2.0) * 0.04);
-            b.rotation.z = rr.z + flap;
+        [rig.wingsL, rig.wingsR].forEach((wingChain, wi) => {
+            const sideSign = wi === 0 ? 1 : -1;
+            wingChain.forEach((b, idx) => {
+                qTmp.copy(b.userData.restQuat);
+                if (isFlying) {
+                    const p = st.flapPhase - idx * 0.32;
+                    const s = Math.sin(p), c = Math.cos(p);
+                    const upFold = Math.max(0, c);
+                    this.rotateBoneCharAxis(b, fwd, sideSign * (0.12 + s * 0.50 - upFold * 0.14 * idx), qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * (0.12 - c * 0.22), qTmp);
+                    this.rotateBoneCharAxis(b, right, -c * 0.18, qTmp);
+                } else if (isResting) {
+                    this.rotateBoneCharAxis(b, fwd, sideSign * (idx === 0 ? 0.28 : -0.35), qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * 0.85, qTmp);
+                } else {
+                    const flare = isAttacking ? 0.35 : 0;
+                    this.rotateBoneCharAxis(b, fwd, sideSign * (0.36 + breath * 0.03 + flare), qTmp);
+                    this.rotateBoneCharAxis(b, up, sideSign * (0.68 - flare * 0.45), qTmp);
+                }
+                this.applyBoneTarget(b, qTmp, alpha);
+            });
         });
 
-        rig.wingsR.forEach((b, idx) => {
-            const rr = b.userData.restRot;
-            const flap = isFlying ? Math.sin(t * (isSprinting ? 9.5 : 6.5) - idx * 0.3) * 0.52 : (isResting ? -0.45 : 0.08 + Math.sin(t * 2.0) * 0.04);
-            b.rotation.z = rr.z - flap;
-        });
+        const driveLimbChain = (chain, phase, isFore) => {
+            chain.forEach((b, idx) => {
+                qTmp.copy(b.userData.restQuat);
+                if (isFlying) {
+                    this.rotateBoneCharAxis(b, right, isFore ? -0.55 : -0.45, qTmp);
+                } else if (moveMag > 0.08) {
+                    const s = Math.sin(phase - idx * 0.25);
+                    const lift = Math.max(0, s);
+                    const amp = (idx === 0 ? 0.44 : 0.32) * moveMag;
+                    const swingAngle = (idx === 0) ? (s * amp) : (-lift * 0.48 * moveMag);
+                    this.rotateBoneCharAxis(b, right, swingAngle, qTmp);
+                } else if (isCrouching) {
+                    this.rotateBoneCharAxis(b, right, idx === 0 ? 0.25 : -0.45, qTmp);
+                }
+                this.applyBoneTarget(b, qTmp, alpha);
+            });
+        };
 
-        rig.legsL.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = rr.x + (isFlying ? -0.45 : stride * 0.55);
-        });
+        driveLimbChain(rig.legsL, phaseBL, false);
+        driveLimbChain(rig.legsR, phaseBR, false);
 
-        rig.legsR.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = rr.x + (isFlying ? -0.45 : -stride * 0.55);
-        });
-
-        rig.armsL.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = rr.x - stride * 0.45;
-        });
-
-        rig.armsR.forEach((b) => {
-            const rr = b.userData.restRot;
-            b.rotation.x = rr.x + (isAttacking ? -1.15 : stride * 0.45);
-        });
+        if (isQuad) {
+            driveLimbChain(rig.armsL, phaseFL, true);
+            driveLimbChain(rig.armsR, phaseFR, true);
+        } else {
+            rig.armsL.forEach((b, idx) => {
+                qTmp.copy(b.userData.restQuat);
+                this.rotateBoneCharAxis(b, fwd, 0.14, qTmp);
+                this.rotateBoneCharAxis(b, right, idx === 0 ? Math.sin(phaseFL) * 0.42 * moveMag : 0.14, qTmp);
+                this.applyBoneTarget(b, qTmp, alpha);
+            });
+            rig.armsR.forEach((b, idx) => {
+                qTmp.copy(b.userData.restQuat);
+                this.rotateBoneCharAxis(b, fwd, -0.14, qTmp);
+                const strike = isAttacking ? (idx === 0 ? 1.15 : 0.45) : (idx === 0 ? Math.sin(phaseFR) * 0.42 * moveMag : 0.14);
+                this.rotateBoneCharAxis(b, right, strike, qTmp);
+                this.applyBoneTarget(b, qTmp, isAttacking ? Math.min(1, dt * 16) : alpha);
+            });
+        }
 
         rig.tail.forEach((b, idx) => {
-            const rr = b.userData.restRot;
-            b.rotation.y = rr.y + Math.sin(t * 4.0 - idx * 0.6) * (0.15 + moveMag * 0.14);
+            qTmp.copy(b.userData.restQuat);
+            const whip = isTailSweeping ? Math.sin(t * 16 - idx * 0.4) * 0.45 : 0;
+            const yaw = Math.sin(t * (2.8 + moveMag * 2.4) - idx * 0.65) * (0.12 + moveMag * 0.12) + whip;
+            this.rotateBoneCharAxis(b, up, yaw, qTmp);
+            this.applyBoneTarget(b, qTmp, alpha);
         });
     }
 };
@@ -413,18 +507,31 @@ const AssetForge = {
         wrapper.rotation.y = entry.rotY || 0;
         wrapper.add(clone);
         let hasSkinned = false;
+        clone.traverse((node) => { if (node.isSkinnedMesh) hasSkinned = true; });
         const hasClips = entry.animations && entry.animations.length > 0;
         clone.traverse((node) => {
-            if (node.isSkinnedMesh) hasSkinned = true;
             if (node.isMesh) {
                 node.castShadow = true;
                 node.receiveShadow = true;
+                const nm = `${node.name || ''} ${(node.material && node.material.name) || ''}`.toLowerCase();
+                const partRole = /belly|under|scute|jaw|chest_plate/.test(nm) ? 'belly'
+                    : (/horn|claw|spike|bone|tooth|fang|beak|antler/.test(nm) ? 'horn'
+                    : (/wing|membrane|feather|pinion/.test(nm) ? 'wing' : 'scale'));
+                node.userData.partRole = partRole;
+
                 if (node.material) {
                     node.material = node.material.clone();
-                    if (tintHex !== null && slotMeta.tintable) {
-                        node.material.color.setHex(tintHex);
+                    if (slotMeta.isDragon) {
+                        node.material.flatShading = true;
+                        node.material.roughness = partRole === 'horn' ? 0.38 : (partRole === 'belly' ? 0.42 : 0.52);
+                        node.material.metalness = partRole === 'horn' ? 0.35 : 0.20;
+                        node.material.needsUpdate = true;
                     }
-                    if (slotMeta.isDragon && !hasClips) {
+                    if (tintHex !== null && slotMeta.tintable) {
+                        if (partRole === 'horn') node.material.color.setHex(0x1f2937);
+                        else node.material.color.setHex(tintHex);
+                    }
+                    if (slotMeta.isDragon && !hasClips && !hasSkinned) {
                         node.material.onBeforeCompile = (shader) => {
                             shader.uniforms.uTime = this.shaderUniforms.uTime;
                             shader.uniforms.uFlap = this.shaderUniforms.uFlap;
@@ -442,7 +549,7 @@ const AssetForge = {
             }
         });
 
-        const rig = RigAnimator.analyzeSkeleton(clone, box, size, slotMeta.isDragon);
+        const rig = RigAnimator.analyzeSkeleton(clone, box, size, slotMeta.isDragon, entry.rotY || 0);
         wrapper.userData.rig = rig;
 
         if (hasClips) {
@@ -575,6 +682,8 @@ const AssetForge = {
             const tintHex = typeof getDragonColorProfile === 'function'
                 ? getDragonColorProfile().color
                 : (MUTATIONS.lineages.find(l => l.id === Player.lineage) || MUTATIONS.lineages[0]).color;
+            const prevState = (dragonRefs.customGlbMesh && dragonRefs.customGlbMesh.userData && dragonRefs.customGlbMesh.userData.animState)
+                || dragonRefs.animState;
             if (dragonRefs.customGlbMesh) {
                 if (dragonRefs.customGlbMesh.userData && dragonRefs.customGlbMesh.userData.mixer) {
                     const dmIdx = activeMixers.indexOf(dragonRefs.customGlbMesh.userData.mixer);
@@ -586,6 +695,13 @@ const AssetForge = {
             const custom = activeSlot ? this.instantiateSlot(activeSlot, tintHex) : null;
             dragonRefs.activeDragonSlotId = activeSlot;
             if (custom) {
+                if (prevState) {
+                    custom.userData.animState = {
+                        walkPhase: prevState.walkPhase || 0,
+                        flapPhase: prevState.flapPhase || 0,
+                        breathPhase: prevState.breathPhase || 0
+                    };
+                }
                 dragonRefs.bodyRoot.visible = false;
                 dragonRefs.customGlbMesh = custom;
                 if (Player.isHatching) custom.visible = false;

@@ -150,7 +150,7 @@ function performSovereignRoar() {
     Player.isResting = false;
     Player.cdRoar = 4.0;
     Player.stamina -= 10;
-    Player.animAttackTimer = 0.45;
+    Player.animRoarTimer = 0.70;
     CamState.shake = 0.35 + Player.growth * 0.3;
     SoundFX.playRoar();
     spawnParticleBurst(Player.x, Player.y + 1.8, Player.z, 0xfbbf24, 14, 7.5);

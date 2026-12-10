@@ -15,6 +15,9 @@ function initThreeScene() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
     renderer.domElement.id = 'three-canvas';
     container.appendChild(renderer.domElement);
 
@@ -67,6 +70,9 @@ function updatePlayer(dt) {
     Player.scentTimer = Math.max(0, Player.scentTimer - dt);
     Player.animAttackTimer = Math.max(0, Player.animAttackTimer - dt);
     Player.animBreathTimer = Math.max(0, Player.animBreathTimer - dt);
+    Player.animTailTimer = Math.max(0, (Player.animTailTimer || 0) - dt);
+    Player.animRoarTimer = Math.max(0, (Player.animRoarTimer || 0) - dt);
+    Player.animJumpTimer = Math.max(0, (Player.animJumpTimer || 0) - dt);
 
     // Diet gradual decay
     Player.diet.protein = Math.max(0, Player.diet.protein - dt * 0.16);
