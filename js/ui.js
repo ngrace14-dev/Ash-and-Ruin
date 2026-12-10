@@ -83,6 +83,17 @@ function updateHUD() {
         }
     }
 
+    const titanBar = document.getElementById('hud-titan-bar');
+    if (titanBar) {
+        if (Player.isWorldTitan && typeof TitanHostSystem !== 'undefined') {
+            const suitPct = Math.round(TitanHostSystem.getClimateSuitability() * 100);
+            titanBar.classList.remove('hidden');
+            titanBar.textContent = `🌍 Titan Ecology: Flora ${TitanHostState.floraCount} • Pegs ${TitanHostState.pegCount} • Flock ${TitanHostState.nestedDragons} • Climate ${suitPct}% [Tab]`;
+        } else {
+            titanBar.classList.add('hidden');
+        }
+    }
+
     const pct = (Player.growth * 100).toFixed(1) + '%';
     document.getElementById('hud-growth-pct').textContent = Player.growthCap > 1.0 ? `${pct} / ${Math.round(Player.growthCap * 100)}%` : pct;
     document.getElementById('hud-growth-bar').style.width = `${Math.min(100, (Player.growth / Player.growthCap) * 100)}%`;
@@ -213,7 +224,25 @@ function renderMinimap() {
     ctx.arc(toMapX(0), toMapY(12), 48 * scale, 0, Math.PI * 2);
     ctx.fill();
 
-    let currentBiome = 'Heartland Valley';
+    let currentBiome = typeof getClimateZone === 'function' ? getClimateZone(Player.x, Player.z).label : 'Heartland Valley';
+    if (typeof CONTINENTS !== 'undefined') {
+        CONTINENTS.forEach(c => {
+            if (c.id === 'HEARTLAND') return;
+            const mx = toMapX(c.x), my = toMapY(c.z);
+            ctx.strokeStyle = c.climate === 'VOLCANIC' ? '#f97316' : '#bae6fd';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(mx, my, Math.max(4, c.radius * scale), 0, Math.PI * 2);
+            ctx.stroke();
+        });
+    }
+    if (typeof oceanShips !== 'undefined') {
+        ctx.fillStyle = '#fef08a';
+        oceanShips.forEach(s => {
+            const mx = toMapX(s.x), my = toMapY(s.z);
+            if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+        });
+    }
     LANDMARKS.forEach(lm => {
         const mx = toMapX(lm.x), my = toMapY(lm.z);
         if (Math.hypot(Player.x - lm.x, Player.z - lm.z) < lm.radius + 12) {
@@ -429,6 +458,32 @@ function renderEvolutionModal() {
             };
             ascGrid.appendChild(card);
         });
+    }
+
+    // 0D. World-Class Titan Awakening (Gated behind Stage VIII+ & Open Ocean)
+    const wtBox = document.getElementById('evo-world-titan-box');
+    if (wtBox && typeof TitanHostSystem !== 'undefined') {
+        const chk = TitanHostSystem.canAwakenWorldTitan();
+        if (Player.isWorldTitan) {
+            wtBox.innerHTML = `<div class="rounded-xl p-3 bg-emerald-950/60 border border-emerald-400/50 text-xs text-emerald-200 flex items-center justify-between">
+                <span>🌍 <strong>World-Class Continent Titan Active</strong> — Flora: ${TitanHostState.floraCount} • Family Pegs: ${TitanHostState.pegCount} • Dragon Flock: ${TitanHostState.nestedDragons}</span>
+                <button id="btn-toggle-crowseye" class="action-btn rounded-lg px-2.5 py-1 text-[10px] font-bold text-sky-200">🦅 CrowsEye [Tab]</button>
+            </div>`;
+            const ceBtn = document.getElementById('btn-toggle-crowseye');
+            if (ceBtn) ceBtn.onclick = () => TitanHostSystem.toggleCrowsEye();
+        } else {
+            wtBox.innerHTML = `<div class="rounded-xl p-3 bg-slate-900/80 border border-sky-500/40 flex items-center justify-between gap-3">
+                <div>
+                    <div class="font-cinzel font-bold text-xs text-sky-300">🌊 Stage IX: World-Class Continent Titan (Gated)</div>
+                    <p class="text-[10px] text-slate-300 mt-0.5">Become a living continent hosting human Family Pegs & Dragon Flocks. Requires <strong>Stage VIII Leviathan (235%+)</strong> & immersion in the <strong>Open Ocean</strong>.</p>
+                </div>
+                <button id="btn-awaken-world-titan" class="action-btn rounded-lg px-3 py-2 text-[11px] font-bold shrink-0 ${chk.ok ? 'text-amber-300 border-amber-400' : 'text-slate-400 opacity-60'}">
+                    ${chk.ok ? '🌍 Awaken Titan' : (!chk.hasMaturity ? '🔒 Need Stage VIII' : '🌊 Enter Open Ocean')}
+                </button>
+            </div>`;
+            const awBtn = document.getElementById('btn-awaken-world-titan');
+            if (awBtn) awBtn.onclick = () => { if (TitanHostSystem.awakenWorldTitan()) renderEvolutionModal(); };
+        }
     }
 
     const linGrid = document.getElementById('evo-lineage-grid');

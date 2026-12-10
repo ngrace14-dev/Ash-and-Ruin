@@ -2,11 +2,18 @@
  * SCALES OF RUIN: CONSTANTS, WORLD MATH, FACTIONS & ARCHETYPES
  * ============================================================================ */
 
-const WORLD_LIMIT = 340; // 720x720 valley
+const WORLD_LIMIT = 12000; // Planetary Pangea Geosphere
+const VALLEY_RADIUS = 360; // Starter Heartland Continent core
 const WATER_LEVEL = -0.85;
-const MAX_ALTITUDE = 135;
+const MAX_ALTITUDE = 220;
 const MAX_ENTITIES = 82;
 const WITNESS_RADIUS = 42;
+
+const CONTINENTS = [
+    { id: 'HEARTLAND',  name: 'Heartland Pangea',   x: 0,     z: 0,     radius: 420,  climate: 'TEMPERATE', baseHeight: 1.5 },
+    { id: 'EMBERCROWN', name: 'Embercrown Caldera', x: 3800,  z: -3200, radius: 1450, climate: 'VOLCANIC',  baseHeight: 4.5 },
+    { id: 'FROSTVEIL',  name: 'Frostveil Highlands',x: -4100, z: 3600,  radius: 1550, climate: 'TUNDRA',    baseHeight: 5.0 }
+];
 
 const STAGES = [
     { name: 'Stage I: Wyrmling',       minGrowth: 0.00, scale: 0.55, maxHp: 75,  canTrueFly: false },
@@ -16,7 +23,8 @@ const STAGES = [
     { name: 'Stage V: Calamity',       minGrowth: 0.95, scale: 2.50, maxHp: 420, canTrueFly: true  },
     { name: 'Stage VI: Titan Wing',    minGrowth: 1.01, scale: 3.80, maxHp: 620, canTrueFly: true  },
     { name: 'Stage VII: Great Titan',  minGrowth: 1.65, scale: 6.50, maxHp: 920, canTrueFly: true  },
-    { name: 'Stage VIII: Leviathan',   minGrowth: 2.35, scale: 11.0, maxHp: 1400,canTrueFly: true  }
+    { name: 'Stage VIII: Leviathan',   minGrowth: 2.35, scale: 11.0, maxHp: 1400,canTrueFly: true  },
+    { name: 'Stage IX: World Titan',   minGrowth: 3.20, scale: 22.0, maxHp: 3500,canTrueFly: true  }
 ];
 
 const MUTATIONS = {
@@ -177,58 +185,107 @@ const NPC_ARCHETYPES = {
     }
 };
 
+function _islandMask(x, z) {
+    const n1 = Math.sin(x * 0.0043 + 1.1) * Math.cos(z * 0.0041 - 0.7);
+    const n2 = Math.sin(x * 0.0117 - z * 0.0089) * 0.35;
+    return n1 + n2;
+}
+
+function getTerrainType(x, z) {
+    const dHome = Math.hypot(x, z);
+    if (dHome < 395) return 'CONTINENT_HEARTLAND';
+    for (let i = 1; i < CONTINENTS.length; i++) {
+        const c = CONTINENTS[i];
+        const warp = Math.sin(x * 0.0025 + i) * Math.cos(z * 0.0025 - i) * 180;
+        if (Math.hypot(x - c.x, z - c.z) < c.radius + warp) return `CONTINENT_${c.id}`;
+    }
+    if (dHome > 540 && _islandMask(x, z) > 1.08) return 'ISLAND';
+    return 'OCEAN';
+}
+
+function getClimateZone(x, z) {
+    const t = getTerrainType(x, z);
+    if (t === 'CONTINENT_EMBERCROWN') return { id: 'VOLCANIC', label: 'Embercrown Caldera', temp: 0.92, moisture: 0.18 };
+    if (t === 'CONTINENT_FROSTVEIL') return { id: 'TUNDRA', label: 'Frostveil Highlands', temp: 0.12, moisture: 0.55 };
+    if (t === 'CONTINENT_HEARTLAND') return { id: 'TEMPERATE', label: 'Heartland Pangea', temp: 0.56, moisture: 0.65 };
+    if (t === 'ISLAND') return { id: 'ISLAND', label: 'Remote Atoll', temp: 0.68, moisture: 0.80 };
+    return { id: 'OCEAN', label: 'Abyssal Open Ocean', temp: 0.45, moisture: 1.0 };
+}
+
+function getOceanCurrent(x, z) {
+    const ang = Math.sin(x * 0.0018) * Math.cos(z * 0.0018) * Math.PI + 0.65;
+    return { vx: Math.cos(ang), vz: Math.sin(ang), angle: ang };
+}
+
 function getTerrainHeight(x, z) {
-    // Rolling valley hills
-    let h = Math.sin(x * 0.021) * Math.cos(z * 0.021) * 3.4 + Math.sin(x * 0.052 + z * 0.04) * 1.3;
+    const type = getTerrainType(x, z);
 
-    // Mirror Lake basin around (0, 12)
-    const dLake = Math.hypot(x - 0, z - 12);
-    if (dLake < 48) {
-        const factor = Math.cos((dLake / 48) * (Math.PI / 2));
-        h -= factor * 5.8;
+    // 1. Starter Heartland Continent (preserves all landmarks & Mirror Lake)
+    if (type === 'CONTINENT_HEARTLAND') {
+        const dHome = Math.hypot(x, z);
+        let h = Math.sin(x * 0.021) * Math.cos(z * 0.021) * 3.4 + Math.sin(x * 0.052 + z * 0.04) * 1.3;
+
+        const dLake = Math.hypot(x - 0, z - 12);
+        if (dLake < 48) {
+            const factor = Math.cos((dLake / 48) * (Math.PI / 2));
+            h -= factor * 5.8;
+        }
+        const dNest = Math.hypot(x + 175, z + 175);
+        if (dNest < 55) {
+            const factor = Math.cos((dNest / 55) * (Math.PI / 2));
+            h += factor * 14.5;
+        }
+        const dFort = Math.hypot(x - 178, z + 158);
+        if (dFort < 52) {
+            const factor = Math.cos((dFort / 52) * (Math.PI / 2));
+            h = h * (1 - factor) + 7.5 * factor;
+        }
+        const dVael = Math.hypot(x + 176, z - 185);
+        if (dVael < 52) {
+            const factor = Math.cos((dVael / 52) * (Math.PI / 2));
+            h = h * (1 - factor) + 6.5 * factor;
+        }
+        const dSpire = Math.hypot(x - 168, z - 155);
+        if (dSpire < 42) {
+            const factor = Math.cos((dSpire / 42) * (Math.PI / 2));
+            h = h * (1 - factor) + 8.0 * factor;
+        }
+        const dOak = Math.hypot(x + 148, z - 88);
+        if (dOak < 32) {
+            const f = Math.cos((dOak / 32) * (Math.PI / 2));
+            h = h * (1 - f) + 2.2 * f;
+        }
+        const dMill = Math.hypot(x + 52, z - 58);
+        if (dMill < 26) {
+            const f = Math.cos((dMill / 26) * (Math.PI / 2));
+            h = h * (1 - f) + 1.5 * f;
+        }
+
+        // Smooth coastal dropoff into Open Ocean between radius 335 and 395
+        if (dHome > 335) {
+            const coast = Math.max(0, Math.min(1, (dHome - 335) / 60));
+            h = h * (1 - coast) + (WATER_LEVEL - 4.5) * coast;
+        }
+        return h;
     }
 
-    // Ashcrag Nest volcanic peak around (-175, -175)
-    const dNest = Math.hypot(x + 175, z + 175);
-    if (dNest < 55) {
-        const factor = Math.cos((dNest / 55) * (Math.PI / 2));
-        h += factor * 14.5;
+    // 2. Distant Continents (Embercrown Caldera & Frostveil Highlands)
+    if (type.startsWith('CONTINENT_')) {
+        const cont = CONTINENTS.find(c => `CONTINENT_${c.id}` === type);
+        const dist = Math.hypot(x - cont.x, z - cont.z);
+        const edge = Math.max(0, Math.min(1, 1 - (dist / (cont.radius + 140))));
+        const ridge = Math.sin(x * 0.012) * Math.cos(z * 0.012) * 8.5 + Math.sin(x * 0.035 + z * 0.028) * 2.8;
+        return WATER_LEVEL - 2.0 + edge * (cont.baseHeight + 8.0 + ridge);
     }
 
-    // Fort Silverlance highland plateau around (178, -158)
-    const dFort = Math.hypot(x - 178, z + 158);
-    if (dFort < 52) {
-        const factor = Math.cos((dFort / 52) * (Math.PI / 2));
-        h = h * (1 - factor) + 7.5 * factor;
+    // 3. Sparse Scattered Islands
+    if (type === 'ISLAND') {
+        const m = (_islandMask(x, z) - 1.08) * 18.0;
+        return WATER_LEVEL + 0.5 + Math.min(11.0, m + Math.sin(x * 0.06) * 0.8);
     }
 
-    // Bastion Vaelgard badlands plateau around (-176, 185)
-    const dVael = Math.hypot(x + 176, z - 185);
-    if (dVael < 52) {
-        const factor = Math.cos((dVael / 52) * (Math.PI / 2));
-        h = h * (1 - factor) + 6.5 * factor;
-    }
-
-    // Astral Spire mesa around (168, 155)
-    const dSpire = Math.hypot(x - 168, z - 155);
-    if (dSpire < 42) {
-        const factor = Math.cos((dSpire / 42) * (Math.PI / 2));
-        h = h * (1 - factor) + 8.0 * factor;
-    }
-
-    // Gentle flattening for Oakhaven (-148, 88) and Millford (-52, 58)
-    const dOak = Math.hypot(x + 148, z - 88);
-    if (dOak < 32) {
-        const f = Math.cos((dOak / 32) * (Math.PI / 2));
-        h = h * (1 - f) + 2.2 * f;
-    }
-    const dMill = Math.hypot(x + 52, z - 58);
-    if (dMill < 26) {
-        const f = Math.cos((dMill / 26) * (Math.PI / 2));
-        h = h * (1 - f) + 1.5 * f;
-    }
-
-    return h;
+    // 4. Open Ocean Abyssal Floor
+    return WATER_LEVEL - 6.5 + Math.sin(x * 0.008) * Math.cos(z * 0.008) * 1.5;
 }
 
 const MATERIAL_PROPS = {

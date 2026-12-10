@@ -6,9 +6,9 @@ function initThreeScene() {
     const container = document.getElementById('game-canvas-container');
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x131926);
-    scene.fog = new THREE.FogExp2(0x161e2e, 0.0032);
+    scene.fog = new THREE.FogExp2(0x161e2e, 0.0014);
 
-    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 950);
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 2400);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -202,6 +202,9 @@ function updatePlayer(dt) {
         Player.stamina = Math.min(Player.maxStamina, Player.stamina + 14 * dt);
     }
 
+    Player.oceanWarningTimer = Math.max(0, (Player.oceanWarningTimer || 0) - dt);
+    if (Player.isWorldTitan) baseSpeed *= 0.62; // Heavy continental Titan stride
+
     if (inputMag > 0.08) {
         const camFwdX = -Math.sin(CamState.yaw);
         const camFwdZ = -Math.cos(CamState.yaw);
@@ -215,13 +218,30 @@ function updatePlayer(dt) {
         let diff = targetYaw - Player.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        Player.yaw += diff * Math.min(1, dt * (Player.isFlying ? 5.5 : 8.5));
+        Player.yaw += diff * Math.min(1, dt * (Player.isWorldTitan ? 2.2 : (Player.isFlying ? 5.5 : 8.5)));
         Player.roll = THREE.MathUtils.lerp(Player.roll, -diff * (Player.isFlying ? 0.45 : 0.1), dt * 6);
 
-        Player.x += Math.sin(Player.yaw) * baseSpeed * inputMag * dt;
-        Player.z += Math.cos(Player.yaw) * baseSpeed * inputMag * dt;
+        const nextX = Player.x + Math.sin(Player.yaw) * baseSpeed * inputMag * dt;
+        const nextZ = Player.z + Math.cos(Player.yaw) * baseSpeed * inputMag * dt;
+
+        // Ocean Traversal Gate: Dragons below Stage IV (Adult) cannot traverse the Open Ocean
+        if (Player.stageIdx < 3 && typeof getTerrainType === 'function' && getTerrainType(nextX, nextZ) === 'OCEAN') {
+            if (Player.isFlying) Player.vy = Math.min(Player.vy, -1.5);
+            if (Player.oceanWarningTimer <= 0) {
+                logEvent('⚠️ You are not yet large enough to traverse the open ocean! (Requires Stage IV: Adult)', 'text-amber-300 font-bold');
+                if (typeof spawnFloatingText === 'function') spawnFloatingText(Player.x, Player.y + 3, Player.z, 'Too Small for Ocean!', '#fbbf24');
+                Player.oceanWarningTimer = 4.5;
+            }
+        } else {
+            Player.x = nextX;
+            Player.z = nextZ;
+        }
     } else {
         Player.roll = THREE.MathUtils.lerp(Player.roll, 0, dt * 6);
+    }
+
+    if (typeof TitanHostSystem !== 'undefined') {
+        TitanHostSystem.update(dt, inputMag);
     }
 
     Player.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.x));
@@ -265,10 +285,13 @@ function updatePlayer(dt) {
 
 function updateCamera(dt) {
     const lookY = Player.y + 1.4 + Player.growth * 1.4;
-    const horizDist = CamState.distance * Math.cos(CamState.pitch);
+    const isCrowsEye = Player.isWorldTitan && Player.crowsEyeActive;
+    const targetDist = isCrowsEye ? Math.max(CamState.distance, 115) : CamState.distance;
+    const targetPitch = isCrowsEye ? 1.15 : CamState.pitch;
+    const horizDist = targetDist * Math.cos(targetPitch);
     let camX = Player.x + Math.sin(CamState.yaw) * horizDist;
     let camZ = Player.z + Math.cos(CamState.yaw) * horizDist;
-    let camY = lookY + CamState.distance * Math.sin(CamState.pitch);
+    let camY = lookY + targetDist * Math.sin(targetPitch);
 
     if (CamState.shake > 0.01) {
         camX += (Math.random() - 0.5) * CamState.shake;
@@ -286,11 +309,15 @@ function updateCamera(dt) {
 
 function setupInputHandlers() {
     window.addEventListener('keydown', (e) => {
-        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
             e.preventDefault();
         }
         Keys[e.code] = true;
         if (!gameStarted) return;
+        if (e.code === 'Tab' && typeof TitanHostSystem !== 'undefined') {
+            TitanHostSystem.toggleCrowsEye();
+            return;
+        }
         if (Player.isHatching) {
             if (['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(e.code)) {
                 wiggleEgg();
@@ -345,7 +372,8 @@ function setupInputHandlers() {
         CamState.pitch = THREE.MathUtils.clamp(CamState.pitch + dy * 0.0055, 0.08, 1.25);
     });
     canvas.addEventListener('wheel', (e) => {
-        CamState.distance = THREE.MathUtils.clamp(CamState.distance + e.deltaY * 0.015, 7, 88);
+        const maxZoom = Player.isWorldTitan ? 260 : 110;
+        CamState.distance = THREE.MathUtils.clamp(CamState.distance + e.deltaY * 0.015, 7, maxZoom);
     }, { passive: true });
 
     let camTouchId = null;
@@ -527,6 +555,8 @@ function respawnPlayer(keepProgress) {
     } else {
         Player.growth = 0.05;
         Player.growthCap = 1.00;
+        Player.isWorldTitan = false;
+        Player.crowsEyeActive = false;
         Player.generation = 1;
         Player.successorWins = 0;
         Player.harpoonResist = 0;
@@ -601,6 +631,8 @@ function animate() {
     const simDt = atNestTitanSlumber ? dt * 3.0 : dt;
 
     updatePlayer(dt);
+    if (typeof WorldStreamer !== 'undefined') WorldStreamer.update(Player.x, Player.z);
+    if (typeof OceanSystem !== 'undefined') OceanSystem.update(simDt);
     updateEntitiesAndCombat(simDt);
     updateSoulEchoesAndShades(simDt);
     updateSovereignSystem(simDt);

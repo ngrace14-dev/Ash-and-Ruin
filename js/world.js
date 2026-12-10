@@ -3,78 +3,37 @@
  * ============================================================================ */
 
 function buildTerrainAndLandmarks() {
-    // 1. Vertex-Colored 720x720 Valley Terrain
-    const size = 720;
-    const segs = 160;
-    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
-    geo.rotateX(-Math.PI / 2);
-
-    const pos = geo.attributes.position;
-    const colors = [];
-    const cGrass = new THREE.Color(0x2d4c2b);
-    const cHighland = new THREE.Color(0x3f3f46);
-    const cSand = new THREE.Color(0x786548);
-    const cRoad = new THREE.Color(0x574c3f);
-    const cAsh = new THREE.Color(0x272024);
-    const cBadlands = new THREE.Color(0x4a251d);
-
-    for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        const vy = getTerrainHeight(vx, vz);
-        pos.setY(i, vy);
-
-        let col = cGrass.clone();
-        if (vy < WATER_LEVEL + 1.0) {
-            col.copy(cSand);
-        }
-
-        const dNest = Math.hypot(vx + 175, vz + 175);
-        const dVael = Math.hypot(vx + 176, vz - 185);
-        if (dNest < 48) {
-            col.lerp(cAsh, 1 - dNest / 48);
-        } else if (dVael < 55) {
-            col.lerp(cBadlands, 1 - dVael / 55);
-        } else if (vy > 4.6) {
-            col.lerp(cHighland, Math.min(1, (vy - 4.6) / 6));
-        }
-
-        // Valley Trade & War Roads connecting Strongholds through Crossroads (18, -12)
-        const onMainWarRoad = Math.abs((vx - 18) + (vz + 12) * 0.95) < 4.5 && vx > -185 && vx < 185;
-        const onWestRoad = Math.abs((vx + 148) * 0.52 - (vz - 88) * -0.95) < 4.2 && vx > -165 && vx < 25;
-        const onSouthRoad = Math.abs(vx - 14) < 4.0 && vz > -15 && vz < 195;
-        if (vy > WATER_LEVEL + 0.8 && (onMainWarRoad || onWestRoad || onSouthRoad)) {
-            col.lerp(cRoad, 0.72);
-        }
-
-        colors.push(col.r, col.g, col.b);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-
-    const terrainMat = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.92,
-        metalness: 0.04,
-        flatShading: true
+    // 1. Planetary Open Ocean Water Plane (follows player's active chunk via WorldStreamer)
+    const oceanGeo = new THREE.PlaneGeometry(4200, 4200);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x0369a1,
+        transparent: true,
+        opacity: 0.84,
+        roughness: 0.18,
+        metalness: 0.38
     });
-    const terrain = new THREE.Mesh(geo, terrainMat);
-    terrain.receiveShadow = true;
-    scene.add(terrain);
+    const oceanWater = new THREE.Mesh(oceanGeo, waterMat);
+    oceanWater.position.set(0, WATER_LEVEL, 0);
+    scene.add(oceanWater);
 
-    // 2. Mirror Lake Water Plane
+    // 2. Mirror Lake Surface Disc (evaporates under sustained Breath desiccation)
     const waterGeo = new THREE.CircleGeometry(48, 48);
     waterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.MeshStandardMaterial({
+    const lakeMat = new THREE.MeshStandardMaterial({
         color: 0x0ea5e9,
         transparent: true,
         opacity: 0.78,
         roughness: 0.16,
         metalness: 0.35
     });
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.position.set(0, WATER_LEVEL, 12);
+    const water = new THREE.Mesh(waterGeo, lakeMat);
+    water.position.set(0, WATER_LEVEL + 0.03, 12);
     scene.add(water);
+
+    if (typeof WorldStreamer !== 'undefined') {
+        WorldStreamer.init(oceanWater, water);
+    }
 
     // 3. Ashcrag Dragon Nest & Geothermal Fissure (-175, -175)
     const nestY = getTerrainHeight(-175, -175);

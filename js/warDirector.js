@@ -38,6 +38,8 @@ function createNPCMesh(typeKey, arch) {
         head.rotation.x = Math.PI / 2;
         head.position.set(0, 1.6, 1.45);
         g.add(head);
+    } else if (typeof createPegMesh === 'function') {
+        return createPegMesh(typeKey, arch);
     } else {
         const torso = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.15, 0.52), bodyMat);
         torso.position.y = 1.05;
@@ -612,14 +614,20 @@ function updateEntitiesAndCombat(dt) {
 
         e.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, e.x));
         e.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, e.z));
+        if (e.typeKey !== 'WYVERN' && typeof getTerrainType === 'function' && getTerrainType(e.x, e.z) === 'OCEAN') {
+            e.x = prevX; e.z = prevZ; e.wanderAngle += Math.PI * 0.7;
+        }
         const gy = Math.max(WATER_LEVEL + 0.1, getTerrainHeight(e.x, e.z));
         e.y = e.typeKey === 'WYVERN' ? gy + Math.sin(performance.now() * 0.004 + i) * 0.8 + 1.2 : gy;
         e.mesh.position.set(e.x, e.y, e.z);
         e.mesh.rotation.y = e.yaw;
-        if (typeof RigAnimator !== 'undefined' && e.mesh.userData && (e.mesh.userData.rig || e.mesh.userData.clipRoles)) {
-            const stepDist = Math.hypot(e.x - prevX, e.z - prevZ);
+        const stepDist = Math.hypot(e.x - prevX, e.z - prevZ);
+        const npcMoveMag = Math.min(1, stepDist / Math.max(0.001, e.speed * dt));
+        if (e.mesh.userData && e.mesh.userData.pegRig && typeof animatePegActor === 'function') {
+            animatePegActor(e.mesh, npcMoveMag, (e.animAttackTimer || 0) > 0, i * 1.7);
+        } else if (typeof RigAnimator !== 'undefined' && e.mesh.userData && (e.mesh.userData.rig || e.mesh.userData.clipRoles)) {
             RigAnimator.update(e.mesh, {
-                moveMag: Math.min(1, stepDist / Math.max(0.001, e.speed * dt)),
+                moveMag: npcMoveMag,
                 isFlying: e.typeKey === 'WYVERN',
                 isAttacking: (e.animAttackTimer || 0) > 0,
                 isResting: false,

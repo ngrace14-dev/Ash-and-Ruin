@@ -100,6 +100,9 @@ const Player = {
     isResting: false,
     isBlocking: false,
     isComa: false,
+    isWorldTitan: false,
+    crowsEyeActive: false,
+    oceanWarningTimer: 0,
     comaTimer: 0,
     isDead: false,
     isHatching: false,
@@ -204,6 +207,17 @@ const particles = [];
 const structures = []; // Destructible/Interactive settlement huts, shrines, caravan crates
 const baits = [];      // Essence-laced Calamity Bait chunks
 const goldDrops = [];  // Dropped Bribe Gold Chests
+const oceanShips = []; // Active Naval Galleons & Merchant Ships
+const desiccatedZones = []; // Dried-out water patches from Titan Breath
+const WorldWeather = { windX: 0.35, windZ: 0.15, stormIntensity: 0, hurricaneTimer: 0 };
+const TitanHostState = {
+    slots: [],          // 4x4 Game-of-Life dorsal settlement & nest slots
+    surfaceDormancy: 0, // Dust/mineral buildup on Titan back
+    floraCount: 0,
+    pegCount: 0,
+    nestedDragons: 0,
+    tickTimer: 0
+};
 
 const CamState = {
     yaw: -Math.PI * 0.75,

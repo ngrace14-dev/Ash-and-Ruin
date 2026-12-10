@@ -397,6 +397,11 @@ function performBreath() {
         }
     }
     damageNearbyStructures(range * 0.75, dmg, true);
+    if (typeof WorldStreamer !== 'undefined' && getTerrainType(Player.x, Player.z) !== 'OCEAN') {
+        const bx = Player.x + fwdX * (range * 0.55);
+        const bz = Player.z + fwdZ * (range * 0.55);
+        WorldStreamer.desiccateAt(bx, bz, 12 + Player.growth * 14, Player.isWorldTitan ? 0.85 : 0.25);
+    }
     Player.skills.arcana = Math.min(50, Player.skills.arcana + 0.2 + hitCount * 0.15);
 }
 
@@ -479,6 +484,12 @@ function performWingAttack() {
         }
     }
     Player.skills.wings = Math.min(50, Player.skills.wings + 0.18);
+    if (typeof OceanSystem !== 'undefined' && (Player.stageIdx >= 5 || Player.isWorldTitan)) {
+        OceanSystem.emitHurricane(Player.x + fwdX * 12, Player.z + fwdZ * 12, 48 + Player.growth * 35, Player.isWorldTitan ? 1.8 : 0.9);
+    }
+    if (typeof TitanHostSystem !== 'undefined' && Player.isWorldTitan) {
+        TitanHostSystem.cullSettlements(0.45);
+    }
 }
 
 function toggleWingBlock(forceState = null) {
