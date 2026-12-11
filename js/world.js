@@ -113,6 +113,8 @@ function buildTerrainAndLandmarks() {
         tree.position.set(tx, ty, tz);
         scene.add(tree);
     }
+
+    if (typeof GrassSystem !== 'undefined') GrassSystem.init();
 }
 
 function buildFortSilverlance(cx, cz) {

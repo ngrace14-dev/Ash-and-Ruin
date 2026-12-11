@@ -1138,6 +1138,19 @@ function _animateDragonComaOrRest(dt, t, breath) {
         return true;
     }
 
+    if (Player.isMountainDormant) {
+        br.rotation.z = THREE.MathUtils.lerp(br.rotation.z, 0, dt * 4);
+        br.rotation.x = THREE.MathUtils.lerp(br.rotation.x, 0, dt * 4);
+        pelvis.position.y = THREE.MathUtils.lerp(pelvis.position.y, 0.70, dt * 4);
+        pelvis.rotation.set(0, 0, 0);
+        thorax.rotation.set(0, 0, 0);
+        neck1.rotation.set(0.35, 0, 0);
+        neck2.rotation.set(0.25, 0, 0);
+        head.rotation.set(-0.35, 0, 0);
+        jaw.rotation.x = 0.02;
+        return true;
+    }
+
     if (Player.isResting) {
         br.rotation.z = THREE.MathUtils.lerp(br.rotation.z, 0, dt * 5);
         br.rotation.x = THREE.MathUtils.lerp(br.rotation.x, 0, dt * 5);

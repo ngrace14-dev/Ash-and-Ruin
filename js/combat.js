@@ -337,6 +337,9 @@ function performBite() {
         }
     }
     damageNearbyStructures(reach, dmg * 0.85, false);
+    if (Player.isWorldTitan && typeof TitanDirector !== 'undefined') {
+        TitanDirector.damageMobileCitiesAt(Player.x + fwdX * (reach * 0.5), Player.z + fwdZ * (reach * 0.5), Player.y, reach + 24, dmg * 1.4, Player.isSubmerged);
+    }
     if (hitAny) {
         Player.skills.savagery = Math.min(50, Player.skills.savagery + 0.22);
     }
@@ -401,6 +404,9 @@ function performBreath() {
         const bx = Player.x + fwdX * (range * 0.55);
         const bz = Player.z + fwdZ * (range * 0.55);
         WorldStreamer.desiccateAt(bx, bz, 12 + Player.growth * 14, Player.isWorldTitan ? 0.85 : 0.25);
+    }
+    if (Player.isWorldTitan && typeof TitanDirector !== 'undefined') {
+        TitanDirector.damageMobileCitiesAt(Player.x + fwdX * (range * 0.55), Player.z + fwdZ * (range * 0.55), Player.y, range * 0.65, dmg * 1.25, true);
     }
     Player.skills.arcana = Math.min(50, Player.skills.arcana + 0.2 + hitCount * 0.15);
 }
@@ -489,6 +495,9 @@ function performWingAttack() {
     }
     if (typeof TitanHostSystem !== 'undefined' && Player.isWorldTitan) {
         TitanHostSystem.cullSettlements(0.45);
+        if (typeof TitanDirector !== 'undefined') {
+            TitanDirector.damageMobileCitiesAt(Player.x, Player.z, Player.y, 65 + Player.growth * 30, dmg * 1.2, true);
+        }
     }
 }
 
@@ -880,6 +889,10 @@ function toggleRest() {
     if (!gameStarted || Player.isDead || Player.isComa) return;
     if (Player.isFlying) {
         Player.isFlying = false;
+        return;
+    }
+    if (Player.isWorldTitan && typeof getTitanArchetype === 'function' && getTitanArchetype(Player.evolution && Player.evolution.bodyPlan) === 'DRAKE' && typeof TitanHostSystem !== 'undefined') {
+        TitanHostSystem.toggleMountainDormancy();
         return;
     }
     Player.isResting = !Player.isResting;

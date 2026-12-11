@@ -55,21 +55,32 @@ const OceanSystem = {
         if (getTerrainType(sx, sz) !== 'OCEAN') return;
 
         const isGalleon = Math.random() < 0.42;
-        const mesh = this._createShipMesh(isGalleon);
+        const isResearchShip = Player.isWorldTitan && Math.random() < 0.35;
+        const isAirship = Player.isWorldTitan && WorldTech.level >= 1 && Math.random() < 0.35;
+        const mesh = this._createShipMesh(isGalleon || isAirship);
+        if (isResearchShip) {
+            const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            beacon.position.y = 9.5;
+            mesh.add(beacon);
+        }
         const cur = getOceanCurrent(sx, sz);
-        mesh.position.set(sx, WATER_LEVEL, sz);
+        const startY = isAirship ? 34 : WATER_LEVEL;
+        mesh.position.set(sx, startY, sz);
         mesh.rotation.y = cur.angle;
         scene.add(mesh);
 
         oceanShips.push({
             id: nextEntityId++,
             isGalleon,
-            name: isGalleon ? 'Kingdom War Galleon' : 'Pangea Merchant Cog',
-            faction: isGalleon ? 'SILVERLANCE' : 'FREEFOLK',
-            hp: isGalleon ? 240 : 120,
-            maxHp: isGalleon ? 240 : 120,
-            x: sx, z: sz, yaw: cur.angle,
-            speed: isGalleon ? 9.5 : 7.2,
+            isResearchShip,
+            isAirship,
+            observedTitan: false,
+            name: isAirship ? 'Coalition War Airship' : (isResearchShip ? 'Royal Research Vessel' : (isGalleon ? 'Kingdom War Galleon' : 'Pangea Merchant Cog')),
+            faction: isGalleon || isAirship ? 'SILVERLANCE' : 'FREEFOLK',
+            hp: isAirship ? 280 : (isGalleon ? 240 : 120),
+            maxHp: isAirship ? 280 : (isGalleon ? 240 : 120),
+            x: sx, y: startY, z: sz, yaw: cur.angle,
+            speed: isAirship ? 14 : (isResearchShip ? 11.5 : (isGalleon ? 9.5 : 7.2)),
             gold: isGalleon ? 95 : 65,
             attackCd: 0, wakeVx: 0, wakeVz: 0, mesh
         });
@@ -124,7 +135,19 @@ const OceanSystem = {
         const t = performance.now() * 0.001;
         for (let i = oceanShips.length - 1; i >= 0; i--) {
             const s = oceanShips[i];
-            if (Math.hypot(s.x - Player.x, s.z - Player.z) > 650) {
+            const dPlayer = Math.hypot(s.x - Player.x, s.z - Player.z);
+            if (s.isResearchShip && Player.isWorldTitan) {
+                if (dPlayer < 320 && !s.observedTitan) {
+                    s.observedTitan = true;
+                    if (typeof logEvent === 'function') logEvent(`🔭 ${s.name} observed your Titan! Destroy it before it escapes!`, 'text-sky-300 font-bold');
+                }
+                if (s.observedTitan && dPlayer > 680) {
+                    if (typeof TitanDirector !== 'undefined') TitanDirector.onResearchReturned(s.name);
+                    scene.remove(s.mesh);
+                    oceanShips.splice(i, 1);
+                    continue;
+                }
+            } else if (dPlayer > 650) {
                 scene.remove(s.mesh);
                 oceanShips.splice(i, 1);
                 continue;
@@ -133,10 +156,11 @@ const OceanSystem = {
             const cur = getOceanCurrent(s.x, s.z);
             let targetAngle = Math.atan2(cur.vx + WorldWeather.windX * 0.35, cur.vz + WorldWeather.windZ * 0.35);
             const aheadX = s.x + Math.sin(s.yaw) * 26, aheadZ = s.z + Math.cos(s.yaw) * 26;
-            if (getTerrainType(aheadX, aheadZ) !== 'OCEAN') targetAngle += Math.PI * 0.65;
+            if (!s.isAirship && getTerrainType(aheadX, aheadZ) !== 'OCEAN') targetAngle += Math.PI * 0.65;
 
-            const dPlayer = Math.hypot(s.x - Player.x, s.z - Player.z);
-            if (Player.stageIdx >= 4 && dPlayer < 65) targetAngle = Math.atan2(s.x - Player.x, s.z - Player.z);
+            if (s.isResearchShip && s.observedTitan) targetAngle = Math.atan2(s.x - Player.x, s.z - Player.z);
+            else if (s.isAirship && Player.isWorldTitan && dPlayer > 140) targetAngle = Math.atan2(Player.x - s.x, Player.z - s.z);
+            else if (Player.stageIdx >= 4 && dPlayer < 65) targetAngle = Math.atan2(s.x - Player.x, s.z - Player.z);
 
             let diff = targetAngle - s.yaw;
             while (diff > Math.PI) diff -= Math.PI * 2;
@@ -147,23 +171,24 @@ const OceanSystem = {
             s.wakeVz *= Math.pow(0.2, dt);
             const nextX = s.x + (Math.sin(s.yaw) * s.speed + s.wakeVx) * dt;
             const nextZ = s.z + (Math.cos(s.yaw) * s.speed + s.wakeVz) * dt;
-            if (getTerrainType(nextX, nextZ) === 'OCEAN') {
+            if (s.isAirship || getTerrainType(nextX, nextZ) === 'OCEAN') {
                 s.x = nextX; s.z = nextZ;
             } else {
                 s.yaw += Math.PI * 0.5;
             }
 
-            s.mesh.position.set(s.x, WATER_LEVEL + Math.sin(t * 2.1 + i) * 0.22, s.z);
+            s.y = s.isAirship ? (34 + Math.sin(t * 1.5 + i) * 1.2) : (WATER_LEVEL + Math.sin(t * 2.1 + i) * 0.22);
+            s.mesh.position.set(s.x, s.y, s.z);
             s.mesh.rotation.y = s.yaw;
             s.mesh.rotation.z = Math.sin(t * 1.9 + i) * (0.05 + WorldWeather.stormIntensity * 0.18);
 
             s.attackCd = Math.max(0, s.attackCd - dt);
-            if (s.isGalleon && dPlayer < 72 && Player.standings.SILVERLANCE < 15 && s.attackCd <= 0 && !Player.isDead) {
-                s.attackCd = 3.2;
-                const dx = Player.x - s.x, dy = (Player.y + 1.5) - (WATER_LEVEL + 2.0), dz = Player.z - s.z;
+            if ((s.isGalleon || s.isAirship) && dPlayer < (s.isAirship ? 140 : 72) && Player.standings.SILVERLANCE < 15 && s.attackCd <= 0 && !Player.isDead) {
+                s.attackCd = s.isAirship ? 2.4 : 3.2;
+                const dx = Player.x - s.x, dy = (Player.y + 1.5) - (s.y + 2.0), dz = Player.z - s.z;
                 const len = Math.hypot(dx, dy, dz) || 1;
                 if (typeof spawnProjectile === 'function') {
-                    spawnProjectile(s.x, WATER_LEVEL + 2.2, s.z, (dx / len) * 28, (dy / len) * 28, (dz / len) * 28, 16, false, 0xfbbf24, 'SILVERLANCE', true);
+                    spawnProjectile(s.x, s.y + 2.2, s.z, (dx / len) * 28, (dy / len) * 28, (dz / len) * 28, s.isAirship ? 22 : 16, s.isAirship, s.isAirship ? 0x38bdf8 : 0xfbbf24, 'SILVERLANCE', true);
                 }
             }
         }

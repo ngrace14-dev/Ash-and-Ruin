@@ -46,9 +46,13 @@ function updateHUD() {
 
     const formEl = document.getElementById('hud-form-badge');
     if (formEl) {
+        const gStealth = typeof GrassSystem !== 'undefined' ? GrassSystem.getStealthProfile() : { label: null };
         if (Player.isManifested) {
             formEl.textContent = '✨ Deity Form';
             formEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/60';
+        } else if (gStealth.label) {
+            formEl.textContent = gStealth.label;
+            formEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 border border-emerald-400/60';
         } else if (Player.isCrouching) {
             formEl.textContent = '🐾 Stealth Crouch';
             formEl.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
@@ -87,8 +91,10 @@ function updateHUD() {
     if (titanBar) {
         if (Player.isWorldTitan && typeof TitanHostSystem !== 'undefined') {
             const suitPct = Math.round(TitanHostSystem.getClimateSuitability() * 100);
+            const techStr = typeof WorldTech !== 'undefined' ? ` • Tech T${WorldTech.level} (Loath ${Math.round(WorldTech.globalLoathing)}%)` : '';
+            const modeStr = Player.isMountainDormant ? ' • ⛰️ MOUNTAIN' : (Player.isSubmerged ? ' • 🐍 SUBMERGED' : (TitanHostSystem.forceOfNatureMode ? ' • 🌪️ Force of Nature' : ''));
             titanBar.classList.remove('hidden');
-            titanBar.textContent = `🌍 Titan Ecology: Flora ${TitanHostState.floraCount} • Pegs ${TitanHostState.pegCount} • Flock ${TitanHostState.nestedDragons} • Climate ${suitPct}% [Tab]`;
+            titanBar.textContent = `🌍 Titan: Flora ${TitanHostState.floraCount} • Pegs ${TitanHostState.pegCount} • Flock ${TitanHostState.nestedDragons} • Clim ${suitPct}%${techStr}${modeStr}`;
         } else {
             titanBar.classList.add('hidden');
         }
@@ -232,7 +238,7 @@ function renderMinimap() {
     ctx.fillStyle = '#0b101b';
     ctx.fillRect(0, 0, w, h);
 
-    const scale = 0.24; // 720x720 valley radar scale
+    const scale = Player.isWorldTitan ? 0.012 : 0.24; // Planetary radar zoom for World Titan vs Valley radar
     const toMapX = (wx) => w / 2 + (wx - Player.x) * scale;
     const toMapY = (wz) => h / 2 + (wz - Player.z) * scale;
 
@@ -257,7 +263,31 @@ function renderMinimap() {
         ctx.fillStyle = '#fef08a';
         oceanShips.forEach(s => {
             const mx = toMapX(s.x), my = toMapY(s.z);
-            if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+            if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) {
+                ctx.fillStyle = s.isResearchShip ? '#38bdf8' : (s.isAirship ? '#c084fc' : '#fef08a');
+                ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+            }
+        });
+    }
+    if (typeof mobileCities !== 'undefined') {
+        mobileCities.forEach(c => {
+            const mx = toMapX(c.x), my = toMapY(c.z);
+            if (mx > 2 && mx < w - 2 && my > 2 && my < h - 2) {
+                ctx.fillStyle = c.kind === 'ABYSSAL_SUB' ? '#06b6d4' : '#f97316';
+                ctx.fillRect(mx - 3, my - 3, 6, 6);
+            }
+        });
+    }
+    if (typeof aiTitans !== 'undefined') {
+        aiTitans.forEach(t => {
+            const mx = toMapX(t.x), my = toMapY(t.z);
+            if (mx > 4 && mx < w - 4 && my > 4 && my < h - 4) {
+                ctx.strokeStyle = t.disposition === 'HOSTILE' ? '#ef4444' : (t.disposition === 'SYMBIOTIC' ? '#22c55e' : '#fbbf24');
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(mx, my, 5, 0, Math.PI * 2);
+                ctx.stroke();
+            }
         });
     }
     LANDMARKS.forEach(lm => {
@@ -503,12 +533,30 @@ function renderEvolutionModal() {
     if (wtBox && typeof TitanHostSystem !== 'undefined') {
         const chk = TitanHostSystem.canAwakenWorldTitan();
         if (Player.isWorldTitan) {
-            wtBox.innerHTML = `<div class="rounded-xl p-3 bg-emerald-950/60 border border-emerald-400/50 text-xs text-emerald-200 flex items-center justify-between">
-                <span>🌍 <strong>World-Class Continent Titan Active</strong> — Flora: ${TitanHostState.floraCount} • Family Pegs: ${TitanHostState.pegCount} • Dragon Flock: ${TitanHostState.nestedDragons}</span>
-                <button id="btn-toggle-crowseye" class="action-btn rounded-lg px-2.5 py-1 text-[10px] font-bold text-sky-200">🦅 CrowsEye [Tab]</button>
+            const arch = typeof getTitanArchetype === 'function' ? getTitanArchetype(Player.evolution && Player.evolution.bodyPlan) : 'WING';
+            wtBox.innerHTML = `<div class="rounded-xl p-3 bg-emerald-950/60 border border-emerald-400/50 text-xs text-emerald-200 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span>🌍 <strong>World Titan (${arch})</strong> — Tech T${WorldTech.level} • Flora ${TitanHostState.floraCount} • Pegs ${TitanHostState.pegCount} • Flock ${TitanHostState.nestedDragons}</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button id="btn-toggle-crowseye" class="action-btn rounded-lg px-2 py-1 text-[10px] font-bold text-sky-200">🦅 CrowsEye [Tab]</button>
+                        <button id="btn-toggle-fon" class="action-btn rounded-lg px-2 py-1 text-[10px] font-bold text-orange-200">${TitanHostSystem.forceOfNatureMode ? '🌱 Enable Host' : '🌪️ Force of Nature'}</button>
+                        ${arch === 'DRAKE' ? `<button id="btn-mtn-dormant" class="action-btn rounded-lg px-2 py-1 text-[10px] font-bold text-slate-200">⛰️ Mountain [R]</button>` : ''}
+                        ${(arch === 'DRAKE' || arch === 'WYRM') ? `<button id="btn-draw-lava" class="action-btn rounded-lg px-2 py-1 text-[10px] font-bold text-amber-300">🌋 Draw Lava [H]</button>` : ''}
+                        ${arch === 'SERPENT' ? `<button id="btn-submerge" class="action-btn rounded-lg px-2 py-1 text-[10px] font-bold text-cyan-300">🐍 Submerge [C]</button>` : ''}
+                    </div>
+                </div>
+                ${Player.pendingAwakeningChoice ? `<div class="flex gap-2 pt-1"><button onclick="TitanHostSystem.awakenFromMountain(true)" class="action-btn rounded px-2.5 py-1 text-[10px] font-bold text-red-300">💥 Violent Awakening [1]</button><button onclick="TitanHostSystem.awakenFromMountain(false)" class="action-btn rounded px-2.5 py-1 text-[10px] font-bold text-emerald-300">🌱 Gentle Awakening [2]</button></div>` : ''}
             </div>`;
             const ceBtn = document.getElementById('btn-toggle-crowseye');
             if (ceBtn) ceBtn.onclick = () => TitanHostSystem.toggleCrowsEye();
+            const fonBtn = document.getElementById('btn-toggle-fon');
+            if (fonBtn) fonBtn.onclick = () => { TitanHostSystem.toggleForceOfNature(); renderEvolutionModal(); };
+            const mtnBtn = document.getElementById('btn-mtn-dormant');
+            if (mtnBtn) mtnBtn.onclick = () => { TitanHostSystem.toggleMountainDormancy(); renderEvolutionModal(); };
+            const lavaBtn = document.getElementById('btn-draw-lava');
+            if (lavaBtn) lavaBtn.onclick = () => TitanHostSystem.drawLiquidMetal();
+            const subBtn = document.getElementById('btn-submerge');
+            if (subBtn) subBtn.onclick = () => { TitanHostSystem.toggleSubmerge(); renderEvolutionModal(); };
         } else {
             wtBox.innerHTML = `<div class="rounded-xl p-3 bg-slate-900/80 border border-sky-500/40 flex items-center justify-between gap-3">
                 <div>

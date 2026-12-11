@@ -154,6 +154,8 @@ function performSovereignRoar() {
     Player.animRoarTimer = 0.70;
     CamState.shake = 0.35 + Player.growth * 0.3;
     SoundFX.playRoar();
+    if (typeof TitanDirector !== 'undefined') TitanDirector.onPlayerRoar();
+    if (typeof TitanHostSystem !== 'undefined' && Player.isWorldTitan) TitanHostSystem.cullSettlements(0.3);
     spawnParticleBurst(Player.x, Player.y + 1.8, Player.z, 0xfbbf24, 14, 7.5);
 
     // 1. Check Skullridge Bandit Cult Subjugation (Dread >= 75, Stage III+)

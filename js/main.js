@@ -8,7 +8,7 @@ function initThreeScene() {
     scene.background = new THREE.Color(0x131926);
     scene.fog = new THREE.FogExp2(0x161e2e, 0.0014);
 
-    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 2400);
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 24000);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -267,7 +267,15 @@ function updatePlayer(dt) {
     Player.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.x));
     Player.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Player.z));
 
-    const groundY = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
+    const onWorldOcean = Player.isWorldTitan && typeof getTerrainType === 'function' && getTerrainType(Player.x, Player.z) === 'OCEAN';
+    if (!onWorldOcean && Player.isSubmerged) Player.isSubmerged = false;
+    const rawGround = getTerrainHeight(Player.x, Player.z);
+    const groundY = onWorldOcean
+        ? (WATER_LEVEL - (Player.isSubmerged ? 14.0 : 2.2))
+        : Math.max(WATER_LEVEL, rawGround);
+    if (onWorldOcean && !Player.isFlying && inputMag > 0.1 && Math.random() < 0.35) {
+        spawnParticleBurst(Player.x, WATER_LEVEL + 0.4, Player.z, 0xbae6fd, 2, 4.5);
+    }
     if (Player.isFlying) {
         const oceanDraft = (typeof getTerrainType === 'function' && getTerrainType(Player.x, Player.z) === 'OCEAN') ? 0.65 : 1.0;
         const drainMult = (Player.equippedHide === 'skymembrane' ? 0.7 : 1.0) * oceanDraft;
@@ -345,6 +353,14 @@ function setupInputHandlers() {
             }
             return;
         }
+        if (Player.pendingAwakeningChoice && typeof TitanHostSystem !== 'undefined') {
+            if (e.code === 'Digit1') { TitanHostSystem.awakenFromMountain(true); return; }
+            if (e.code === 'Digit2') { TitanHostSystem.awakenFromMountain(false); return; }
+        }
+        if (e.code === 'KeyC' && Player.isWorldTitan && !Player.isFlying && typeof TitanHostSystem !== 'undefined') {
+            TitanHostSystem.toggleSubmerge();
+            return;
+        }
         if (e.code === 'Digit1') performBite();
         if (e.code === 'Digit2') performBreath();
         if (e.code === 'Digit3') performTailSweep();
@@ -356,7 +372,13 @@ function setupInputHandlers() {
         if (e.code === 'KeyQ') toggleManifestation();
         if (e.code === 'KeyZ') performScentPulse();
         if (e.code === 'KeyX') toggleCrouch();
-        if (e.code === 'KeyH') performDropBait();
+        if (e.code === 'KeyH') {
+            if (Player.isWorldTitan && typeof getTitanArchetype === 'function' && ['DRAKE', 'WYRM'].includes(getTitanArchetype(Player.evolution && Player.evolution.bodyPlan)) && typeof TitanHostSystem !== 'undefined') {
+                TitanHostSystem.drawLiquidMetal();
+            } else {
+                performDropBait();
+            }
+        }
         if (e.code === 'KeyE' || e.code === 'Digit4') performInteract();
         if (e.code === 'KeyR') toggleRest();
         if (e.code === 'Space' && !Player.isFlying) toggleFlightOrLeap();
@@ -578,10 +600,14 @@ function respawnPlayer(keepProgress) {
         Player.growth = 0.05;
         Player.growthCap = 1.00;
         Player.isWorldTitan = false;
+        Player.isSubmerged = false;
+        Player.isMountainDormant = false;
+        Player.pendingAwakeningChoice = false;
         Player.crowsEyeActive = false;
         Player.discoveredContinents = ['HEARTLAND'];
         if (typeof ElderDirector !== 'undefined') ElderDirector.reset();
         if (typeof HeraldDirector !== 'undefined') HeraldDirector.reset();
+        if (typeof TitanDirector !== 'undefined') TitanDirector.reset();
         Player.generation = 1;
         Player.successorWins = 0;
         Player.harpoonResist = 0;
@@ -657,6 +683,7 @@ function animate() {
 
     updatePlayer(dt);
     if (typeof WorldStreamer !== 'undefined') WorldStreamer.update(Player.x, Player.z);
+    if (typeof GrassSystem !== 'undefined') GrassSystem.update(dt);
     if (typeof OceanSystem !== 'undefined') OceanSystem.update(simDt);
     updateEntitiesAndCombat(simDt);
     updateSoulEchoesAndShades(simDt);
@@ -665,6 +692,8 @@ function animate() {
     WarDirector.update(simDt);
     if (typeof ElderDirector !== 'undefined') ElderDirector.update(simDt);
     if (typeof HeraldDirector !== 'undefined') HeraldDirector.update(simDt);
+    if (typeof TitanDirector !== 'undefined') TitanDirector.update(simDt);
+    if (scene && scene.fog) scene.fog.density = Player.isWorldTitan ? 0.00022 : 0.0014;
     updateCamera(dt);
     updateHUD();
 

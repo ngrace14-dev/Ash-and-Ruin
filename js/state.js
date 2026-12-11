@@ -101,6 +101,9 @@ const Player = {
     isBlocking: false,
     isComa: false,
     isWorldTitan: false,
+    isSubmerged: false,
+    isMountainDormant: false,
+    pendingAwakeningChoice: false,
     crowsEyeActive: false,
     oceanWarningTimer: 0,
     comaTimer: 0,
@@ -214,9 +217,18 @@ const particles = [];
 const structures = []; // Destructible/Interactive settlement huts, shrines, caravan crates
 const baits = [];      // Essence-laced Calamity Bait chunks
 const goldDrops = [];  // Dropped Bribe Gold Chests
-const oceanShips = []; // Active Naval Galleons & Merchant Ships
-const desiccatedZones = []; // Dried-out water patches from Titan Breath
+const oceanShips = []; // Active Naval Galleons, Merchants & Research Vessels
+const mobileCities = []; // Rolling Fortresses, Sky-Capitals & Abyssal Sub Cities
+const aiTitans = []; // Autonomous Rival World Titans
+const desiccatedZones = []; // Dried-out water patches & lava/metal terraformed zones
 const WorldWeather = { windX: 0.35, windZ: 0.15, stormIntensity: 0, hurricaneTimer: 0 };
+const WorldTech = {
+    level: 0,           // 0: Sail & Steel -> 1: Steam/Airships -> 2: Arcane Rail -> 3: Abyssal Sub Cities
+    intel: 0,           // 0..100 per tier from escaped Research Ships
+    globalLoathing: 0,  // 0..100 planetary mobilization against World Titan
+    adaptations: [],    // e.g. 'HEAT_HULLS', 'ANTI_AIR_FLAK', 'ARCANE_RAIL'
+    warshipsSpawned: 0
+};
 const TitanHostState = {
     slots: [],          // 4x4 Game-of-Life dorsal settlement & nest slots
     surfaceDormancy: 0, // Dust/mineral buildup on Titan back

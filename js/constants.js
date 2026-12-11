@@ -2,18 +2,32 @@
  * SCALES OF RUIN: CONSTANTS, WORLD MATH, FACTIONS & ARCHETYPES
  * ============================================================================ */
 
-const WORLD_LIMIT = 12000; // Planetary Pangea Geosphere
+const WORLD_LIMIT = 45000; // Vast Planetary Pangea Geosphere
 const VALLEY_RADIUS = 360; // Starter Heartland Continent core
 const WATER_LEVEL = -0.85;
-const MAX_ALTITUDE = 220;
+const MAX_ALTITUDE = 280;
 const MAX_ENTITIES = 82;
 const WITNESS_RADIUS = 42;
 
 const CONTINENTS = [
-    { id: 'HEARTLAND',  name: 'Heartland Pangea',   x: 0,     z: 0,     radius: 420,  climate: 'TEMPERATE', baseHeight: 1.5 },
-    { id: 'EMBERCROWN', name: 'Embercrown Caldera', x: 3800,  z: -3200, radius: 1450, climate: 'VOLCANIC',  baseHeight: 4.5 },
-    { id: 'FROSTVEIL',  name: 'Frostveil Highlands',x: -4100, z: 3600,  radius: 1550, climate: 'TUNDRA',    baseHeight: 5.0 }
+    { id: 'HEARTLAND',  name: 'Heartland Pangea',   x: 0,      z: 0,      radius: 420,  climate: 'TEMPERATE', baseHeight: 1.5 },
+    { id: 'EMBERCROWN', name: 'Embercrown Caldera', x: 11500,  z: -9500,  radius: 3200, climate: 'VOLCANIC',  baseHeight: 5.5 },
+    { id: 'FROSTVEIL',  name: 'Frostveil Highlands',x: -12800, z: 10800,  radius: 3400, climate: 'TUNDRA',    baseHeight: 6.0 }
 ];
+
+const TITAN_RELATIONS = {
+    WING:    { WING: 'NEUTRAL',     DRAKE: 'SYMBIOTIC',   SERPENT: 'NEUTRAL',     WYRM: 'NEUTRAL' },
+    DRAKE:   { WING: 'SYMBIOTIC',   DRAKE: 'TERRITORIAL', SERPENT: 'HOSTILE',     WYRM: 'NEUTRAL' },
+    SERPENT: { WING: 'NEUTRAL',     DRAKE: 'HOSTILE',     SERPENT: 'TERRITORIAL', WYRM: 'SYMBIOTIC' },
+    WYRM:    { WING: 'NEUTRAL',     DRAKE: 'NEUTRAL',     SERPENT: 'SYMBIOTIC',   WYRM: 'TERRITORIAL' }
+};
+
+function getTitanArchetype(bodyPlan = 'WESTERN') {
+    if (['WESTERN', 'WYVERN', 'AMPHIPTERE'].includes(bodyPlan)) return 'WING';
+    if (['DRAKE', 'HYDRA'].includes(bodyPlan)) return 'DRAKE';
+    if (['LINDWORM', 'GUIVRE'].includes(bodyPlan)) return 'SERPENT';
+    return 'WYRM'; // LUNG / PROTO fallback
+}
 
 const STAGES = [
     { name: 'Stage I: Wyrmling',       minGrowth: 0.00, scale: 0.55, maxHp: 75,  canTrueFly: false },

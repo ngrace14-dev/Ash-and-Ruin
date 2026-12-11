@@ -5,6 +5,107 @@
 const TitanHostSystem = {
     gridGroup: null,
     initialized: false,
+    forceOfNatureMode: false,
+
+    toggleForceOfNature() {
+        this.forceOfNatureMode = !this.forceOfNatureMode;
+        if (this.forceOfNatureMode) this.cullSettlements(1.0);
+        logEvent(this.forceOfNatureMode ? '🌪️ Force of Nature Mode: Back-settlements disabled—pure cataclysm!' : '🌱 Gardener Mode: Settlements & flocks may settle on your back.', 'text-amber-300 font-bold');
+    },
+
+    drawLiquidMetal() {
+        if (!Player.isWorldTitan) return false;
+        const arch = typeof getTitanArchetype === 'function' ? getTitanArchetype(Player.evolution && Player.evolution.bodyPlan) : 'WING';
+        if (arch !== 'DRAKE' && arch !== 'WYRM') {
+            logEvent('⚠️ Only Earth/Wyrm Titans can draw molten lava & liquid metal from the earth!', 'text-amber-300');
+            return false;
+        }
+        if (Player.mana < 25) { logEvent('⚠️ Need 25 Essence to draw molten metal!', 'text-purple-300'); return false; }
+        Player.mana -= 25;
+        Player.metals.steel += 2;
+        Player.metals.obsidian += 2;
+        for (const k in Player.parts) Player.parts[k] = Math.min(Player.maxPartHp, Player.parts[k] + Player.maxPartHp * 0.35);
+
+        const pool = new THREE.Mesh(
+            new THREE.CircleGeometry(28, 24),
+            new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.78 })
+        );
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(Player.x, Math.max(WATER_LEVEL + 0.15, getTerrainHeight(Player.x, Player.z) + 0.25), Player.z);
+        scene.add(pool);
+        if (typeof WorldStreamer !== 'undefined') WorldStreamer.desiccateAt(Player.x, Player.z, 45, 0.9);
+        SoundFX.playRoar();
+        logEvent('🌋 DREW MOLTEN METAL & LAVA! Terraformed a volcanic nest (+2 Steel, +2 Obsidian, +35% Scale Repair).', 'text-orange-300 font-bold');
+        return true;
+    },
+
+    toggleMountainDormancy() {
+        if (!Player.isWorldTitan) return;
+        const arch = typeof getTitanArchetype === 'function' ? getTitanArchetype(Player.evolution && Player.evolution.bodyPlan) : 'WING';
+        if (arch !== 'DRAKE') {
+            logEvent('⚠️ Only Armored Earth-Drake Titans can harden into a Mountain Disguise!', 'text-amber-300');
+            return;
+        }
+        if (!Player.isMountainDormant) {
+            Player.isMountainDormant = true;
+            Player.isResting = true;
+            if (dragonRefs.scaleMat) {
+                dragonRefs.scaleMat.color.setHex(0x57534e);
+                dragonRefs.scaleMat.roughness = 0.95;
+                dragonRefs.scaleMat.metalness = 0.05;
+            }
+            logEvent('⛰️ MOUNTAIN HARDENING ACTIVE: You resemble a solid stone mountain—kingdoms will settle atop you!', 'text-slate-200 font-bold');
+        } else {
+            // Leaving Mountain Dormancy offers Violent vs Gentle Awakening!
+            Player.pendingAwakeningChoice = true;
+            logEvent('⚡ Leaving Mountain Dormancy! Choose [1] VIOLENT AWAKENING (Shatter & Plunder) or [2] GENTLE AWAKENING (Fuse City to Back)!', 'text-amber-300 font-bold');
+            if (typeof renderTitanAwakenChoice === 'function') renderTitanAwakenChoice(true);
+        }
+    },
+
+    awakenFromMountain(violent = true) {
+        Player.isMountainDormant = false;
+        Player.pendingAwakeningChoice = false;
+        Player.isResting = false;
+        if (typeof applyDragonAppearance === 'function') applyDragonAppearance();
+        if (typeof renderTitanAwakenChoice === 'function') renderTitanAwakenChoice(false);
+
+        if (violent) {
+            const culled = this.cullSettlements(1.0);
+            const plunder = 180 + culled * 65;
+            Player.hoard += plunder;
+            Player.metals.steel += 3;
+            WorldTech.globalLoathing = Math.min(100, WorldTech.globalLoathing + 25);
+            if (typeof updateHoardVisuals === 'function') updateHoardVisuals();
+            CamState.shake = 1.4;
+            SoundFX.playRoar();
+            logEvent(`💥 VIOLENT AWAKENING! Erupted from your mountain disguise, shattering settlements for +${plunder}g & +3 Steel!`, 'text-red-400 font-bold');
+        } else {
+            TitanHostState.slots.forEach(s => {
+                if (s.zone === 'FLANK' && s.state === 'EMPTY' && Math.random() < 0.7) {
+                    s.state = 'PEG_SETTLEMENT';
+                    s.pegs = 3;
+                    this._rebuildSlotMesh(s);
+                }
+            });
+            logEvent('🌱 GENTLE AWAKENING! Hardened the settled kingdom directly onto your armored back!', 'text-emerald-300 font-bold');
+        }
+    },
+
+    toggleSubmerge() {
+        if (!Player.isWorldTitan) return;
+        const arch = typeof getTitanArchetype === 'function' ? getTitanArchetype(Player.evolution && Player.evolution.bodyPlan) : 'WING';
+        if (arch !== 'SERPENT') {
+            logEvent('⚠️ Only Serpent Titans (Lindworm/Guivre) can dive deep like Jörmungandr!', 'text-sky-300');
+            return;
+        }
+        if (getTerrainType(Player.x, Player.z) !== 'OCEAN') {
+            logEvent('🌊 Move into Open Ocean to dive beneath the waves!', 'text-sky-300');
+            return;
+        }
+        Player.isSubmerged = !Player.isSubmerged;
+        logEvent(Player.isSubmerged ? '🐍 JÖRMUNGANDR DIVE: Submerged beneath the ocean to hunt Abyssal Cities!' : '🌊 Surfaced above the waves!', 'text-cyan-300 font-bold');
+    },
 
     canAwakenWorldTitan() {
         const tType = typeof getTerrainType === 'function' ? getTerrainType(Player.x, Player.z) : 'OCEAN';
@@ -130,7 +231,7 @@ const TitanHostSystem = {
     },
 
     tickEcology() {
-        if (!Player.isWorldTitan || !this.initialized) return;
+        if (!Player.isWorldTitan || !this.initialized || this.forceOfNatureMode) return;
         const suit = this.getClimateSuitability();
         const cz = getClimateZone(Player.x, Player.z);
         const slots = TitanHostState.slots;

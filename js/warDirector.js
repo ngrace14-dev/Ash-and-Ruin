@@ -503,10 +503,12 @@ function updateEntitiesAndCombat(dt) {
             }
         }
 
-        // Kingdom Scout Vision Cone Detection (Isle Stealth Counterplay)
+        // Kingdom Scout Vision Cone Detection (Isle + Tall Grass Stealth Counterplay)
+        const grassStealth = typeof GrassSystem !== 'undefined' ? GrassSystem.getStealthProfile() : { visibilityMult: 1.0 };
         if (e.behavior === 'SCOUT' && !Player.isDead && !Player.isComa) {
-            const visionRange = Player.isManifested || Player.isFlying ? 38 : (Player.isCrouching ? 12 : 26);
-            if (distToPlayer < visionRange) {
+            const baseVision = Player.isManifested || Player.isFlying ? 38 : (Player.isCrouching ? 12 : 26);
+            const visionRange = baseVision * grassStealth.visibilityMult;
+            if (visionRange > 0 && distToPlayer < visionRange) {
                 const fwdX = Math.sin(e.yaw), fwdZ = Math.cos(e.yaw);
                 const toPX = (Player.x - e.x) / (distToPlayer || 1);
                 const toPZ = (Player.z - e.z) / (distToPlayer || 1);
@@ -551,8 +553,8 @@ function updateEntitiesAndCombat(dt) {
 
             if (!target && !Player.isDead && !Player.isComa && areFactionsHostile(e.faction, 'DRAGON')) {
                 const stealthFactor = Player.isManifested || Player.isFlying ? 1.25 : (Player.isCrouching ? 0.48 : 0.72);
-                const playerAggroRange = (e.behavior === 'DEFENSIVE' ? 8.5 : (22 + Player.growth * 15)) * stealthFactor;
-                if (distToPlayer < playerAggroRange) {
+                const playerAggroRange = (e.behavior === 'DEFENSIVE' ? 8.5 : (22 + Player.growth * 15)) * stealthFactor * grassStealth.visibilityMult;
+                if (playerAggroRange > 0 && distToPlayer < playerAggroRange) {
                     bestDist = distToPlayer;
                     target = { isPlayer: true, x: Player.x, y: Player.y, z: Player.z };
                 }
