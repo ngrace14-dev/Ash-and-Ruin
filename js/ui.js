@@ -2,6 +2,57 @@
  * SCALES OF RUIN: HUD, MINIMAP, EVOLUTION & FACTIONS/WAR DRAWER
  * ============================================================================ */
 
+function devSetStage(targetIdx) {
+    if (Player.isHatching && typeof completeHatching === 'function') completeHatching();
+    const idx = Math.max(0, Math.min(STAGES.length - 1, targetIdx));
+    const targetMin = STAGES[idx].minGrowth;
+    Player.growthCap = Math.max(Player.growthCap, targetMin + 0.25);
+    Player.growth = targetMin + 0.02;
+    Player.evoPoints += 2;
+    if (idx === STAGES.length - 1 && !Player.isWorldTitan) {
+        Player.isWorldTitan = true;
+        if (typeof TitanHostSystem !== 'undefined') TitanHostSystem.initHostGrid();
+    }
+    applyDragonAppearance();
+    for (const k in Player.parts) Player.parts[k] = Player.maxPartHp;
+    const em = document.getElementById('evo-modal');
+    if (em && !em.classList.contains('hidden') && typeof renderEvolutionModal === 'function') renderEvolutionModal();
+    logEvent(`🛠️ DEV: Advanced to ${STAGES[Player.stageIdx].name} (${Math.round(Player.growth * 100)}%)`, 'text-amber-300 font-bold');
+}
+
+function devStageUp() {
+    if (Player.isHatching && typeof completeHatching === 'function') {
+        completeHatching();
+        return;
+    }
+    devSetStage(Math.min(STAGES.length - 1, Player.stageIdx + 1));
+}
+
+function devGrowBurst(amt = 0.25) {
+    if (Player.isHatching && typeof completeHatching === 'function') completeHatching();
+    Player.growthCap = Math.max(Player.growthCap, Player.growth + amt);
+    Player.growth += amt;
+    applyDragonAppearance();
+    const em = document.getElementById('evo-modal');
+    if (em && !em.classList.contains('hidden') && typeof renderEvolutionModal === 'function') renderEvolutionModal();
+    logEvent(`🛠️ DEV: +${Math.round(amt * 100)}% Growth (${STAGES[Player.stageIdx].name})`, 'text-emerald-300');
+}
+
+function devAddResources() {
+    Player.stamina = Player.maxStamina;
+    Player.mana = Player.maxMana;
+    Player.hunger = 100;
+    Player.thirst = 100;
+    Player.hoard += 250;
+    Player.evoPoints += 3;
+    Player.metals.steel += 3;
+    Player.metals.arcane += 3;
+    Player.metals.obsidian += 3;
+    for (const k in Player.parts) Player.parts[k] = Player.maxPartHp;
+    if (typeof updateHoardVisuals === 'function') updateHoardVisuals();
+    logEvent('🛠️ DEV: Vitals restored, +250 Gold, +3 Metals, +3 Evo Pts!', 'text-sky-300');
+}
+
 function logEvent(msg, colorClass = 'text-slate-200') {
     const feed = document.getElementById('event-log');
     if (!feed) return;
@@ -532,6 +583,8 @@ function renderEvolutionModal() {
     const wtBox = document.getElementById('evo-world-titan-box');
     if (wtBox && typeof TitanHostSystem !== 'undefined') {
         const chk = TitanHostSystem.canAwakenWorldTitan();
+        const devStageBtns = STAGES.map((s, idx) => `<button onclick="devSetStage(${idx})" class="action-btn rounded px-1.5 py-0.5 text-[9px] font-bold ${Player.stageIdx === idx ? 'text-amber-300 border-amber-400' : 'text-slate-300'}">S${idx + 1}</button>`).join('');
+        const devBarHtml = `<div class="mt-2 rounded-lg p-2 bg-slate-950/70 border border-slate-800 flex flex-wrap items-center gap-1.5"><span class="text-[9px] font-bold text-slate-400">🛠️ DEV STAGE JUMP:</span>${devStageBtns}<button onclick="devAddResources()" class="action-btn rounded px-2 py-0.5 text-[9px] font-bold text-sky-300 ml-auto">+Res & Gold</button></div>`;
         if (Player.isWorldTitan) {
             const arch = typeof getTitanArchetype === 'function' ? getTitanArchetype(Player.evolution && Player.evolution.bodyPlan) : 'WING';
             wtBox.innerHTML = `<div class="rounded-xl p-3 bg-emerald-950/60 border border-emerald-400/50 text-xs text-emerald-200 space-y-2">
@@ -570,6 +623,7 @@ function renderEvolutionModal() {
             const awBtn = document.getElementById('btn-awaken-world-titan');
             if (awBtn) awBtn.onclick = () => { if (TitanHostSystem.awakenWorldTitan()) renderEvolutionModal(); };
         }
+        wtBox.insertAdjacentHTML('beforeend', devBarHtml);
     }
 
     const linGrid = document.getElementById('evo-lineage-grid');

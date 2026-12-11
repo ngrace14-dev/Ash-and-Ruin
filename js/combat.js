@@ -859,17 +859,20 @@ function toggleFlightOrLeap() {
 
     const mods = typeof getDragonBodyModifiers === 'function' ? getDragonBodyModifiers() : { canFly: true };
     if (STAGES[Player.stageIdx].canTrueFly && mods.canFly) {
+        const groundY = Math.max(WATER_LEVEL, getTerrainHeight(Player.x, Player.z));
         if (!Player.isFlying) {
-            if (Player.stamina < 12) return;
+            if (Player.stamina < 8) return;
             Player.isFlying = true;
-            Player.vy = 6.5;
-            Player.stamina -= 8;
+            Player.isCrouching = false;
+            Player.y = Math.max(Player.y + 0.85, groundY + 0.85);
+            Player.vy = 11.0;
+            Player.stamina -= 6;
             Player.animJumpTimer = 0.45;
             SoundFX.playWing();
             if (Player.questIndex === 3) completeQuest();
-        } else if (Player.stamina >= 6) {
-            Player.vy = 7.0;
-            Player.stamina -= 5;
+        } else if (Player.stamina >= 4) {
+            Player.vy = 11.5;
+            Player.stamina -= 4;
             Player.animJumpTimer = 0.32;
             SoundFX.playWing();
         }

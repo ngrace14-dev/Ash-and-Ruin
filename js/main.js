@@ -279,23 +279,25 @@ function updatePlayer(dt) {
     if (Player.isFlying) {
         const oceanDraft = (typeof getTerrainType === 'function' && getTerrainType(Player.x, Player.z) === 'OCEAN') ? 0.65 : 1.0;
         const drainMult = (Player.equippedHide === 'skymembrane' ? 0.7 : 1.0) * oceanDraft;
-        Player.stamina = Math.max(0, Player.stamina - 3.6 * drainMult * dt);
+        Player.stamina = Math.max(0, Player.stamina - 2.8 * drainMult * dt);
         Player.skills.wings = Math.min(50, Player.skills.wings + 0.07 * dt);
 
         if (Keys['Space']) {
-            Player.vy = THREE.MathUtils.lerp(Player.vy, 8.5, dt * 4);
+            Player.vy = THREE.MathUtils.lerp(Player.vy, 13.5, dt * 5);
         } else if (Keys['KeyC'] || Keys['ControlLeft'] || TouchInput.descend) {
-            Player.vy = THREE.MathUtils.lerp(Player.vy, -11.0, dt * 5);
+            Player.vy = THREE.MathUtils.lerp(Player.vy, -13.0, dt * 5);
         } else {
-            Player.vy = THREE.MathUtils.lerp(Player.vy, -1.0, dt * 3);
+            Player.vy = THREE.MathUtils.lerp(Player.vy, -0.8, dt * 3);
         }
 
-        const effectiveMaxAlt = Math.max(groundY + 2, MAX_ALTITUDE - Player.tetherCount * 38);
+        const effectiveMaxAlt = Math.max(groundY + 60, MAX_ALTITUDE - Player.tetherCount * 38);
         if (Player.tetherCount > 0) {
             Player.vy -= Player.tetherCount * 5.5 * dt;
         }
         Player.y = Math.min(effectiveMaxAlt, Player.y + Player.vy * dt);
-        if (Player.y <= groundY + 0.25 || Player.stamina <= 0) {
+        if (Player.stamina <= 0) {
+            Player.isFlying = false;
+        } else if (Player.y <= groundY + 0.25 && Player.vy <= 0) {
             Player.y = groundY;
             Player.vy = 0;
             Player.isFlying = false;
